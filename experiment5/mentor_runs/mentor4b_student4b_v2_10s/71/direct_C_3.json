@@ -1,0 +1,582 @@
+{
+ "prompt": "Photograph direction at capture and target direction after walking can differ. Consider how recorded position changes the bearing. Write a complete executable Python robot controller to return to an object seen earlier.\nInputs for decide(observation, tools): observation['target'] is a category, ['views'] is two old camera poses in time order. Each has heading (degrees relative to final facing, +90 right, -90 left), pitch, right_of_end_m and forward_of_end_m (old camera relative to final position, metres), step. observation['movement'] is recorded actions. Target is hidden at endpoint; one left/right turn reveals it. Each problem is independent. Coordinate convention: if the old camera was x metres to the right of the endpoint, an object d metres ahead along a +90 old heading has final lateral coordinate x+d, or x-d for a -90 heading. Positive means turn right. The actual d is unknown. The starting method ignores x; consider a plausible estimate or visual evidence. You choose how and when to use it.\nThere are just TWO calls across all tools combined, including repeats. Choose only one or two readings to use. A returned None action gets zero. tools.match() gives two CLIP similarities (larger better). tools.identify() gives two old-frame visual identification logits; tools.direct() gives two RGB+motion turn logits ordered left,right. tools.locate() gives two estimated camera-to-target forward ranges in metres from RGB; 0 means not detected. tools.point() returns two entries (one per old image); each is [horizontal_fraction,vertical_fraction] at the estimated bottom of the object, or None when absent. Image top-left is (0,0). Only use tools explicitly listed below. The raw RGB values are available in observation['rgb'] as three 24x24 RGB arrays when the observation includes them. If supplied, observation['calibration'] gives the robot camera height over the floor in metres and vertical field of view in degrees. A positive pitch looks down. In the calibrated four-question layout, queried objects rest on the floor. All evidence comes from frozen readings on public RGB.\nReturn (frame_index:int 0 or 1, action:'left' or 'right', trace:small dict). Write plain Python functions only, no imports, type annotations, docstrings, printing, exception handling, variable attributes or dictionary methods. Standard sin,cos,tan,atan,atan2,radians,sqrt,abs,all,any,bool,dict,enumerate,float,int,len,list,max,min,range,round,sorted,sum,tuple,zip,str and arithmetic are available. Use square brackets to access fields. All tool methods take ZERO arguments. Use at most TWO tool calls in the whole function. Save each result to a variable. Output concise code, under 35 lines, without prose or comments. Keep the working parts of the parent. Score first on whole paired tasks (valid evidence and action on BOTH), then on action accuracy and fewer calls. Return one fenced Python program.\nDebugging guide: Reproduce a failure. Compare its execution with a successful case. Identify the first divergence. Change one cause and check the regression on an earlier success.\nParent source:\ndef decide(observation, tools):\n    direct = tools.direct()\n    match = tools.match() if 'match' not in [None] else [0, 0]\n    frame = 0 if direct[1] > direct[0] else 1\n    if match[0] > match[1]:\n        return 0, 'right', {}\n    return frame, 'right' if direct[1] > direct[0] else 'left', {}\n\nDevelopment feedback: {\"regressed\": {\"count\": 8, \"example\": {\"family\": \"endpoint\", \"valid_frame\": false, \"action_ok\": true, \"calls\": [\"direct\", \"match\"], \"error\": null, \"trace\": {}, \"actual_frame\": 1, \"valid_frames\": [0], \"actual_turn\": \"left\", \"expected_turn\": \"left\", \"views\": [{\"step\": 5, \"heading\": -90, \"pitch\": 30, \"right_of_end_m\": 0.75, \"forward_of_end_m\": -0.0}, {\"step\": 14, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 0.25, \"forward_of_end_m\": -0.0}], \"readings\": {\"direct\": [19.75, 18.875], \"match\": [0.21446749567985535, 0.2364598512649536]}}}, \"still_wrong\": {\"count\": 12, \"example\": {\"family\": \"target\", \"valid_frame\": true, \"action_ok\": false, \"calls\": [\"direct\", \"match\"], \"error\": null, \"trace\": {}, \"actual_frame\": 1, \"valid_frames\": [1], \"actual_turn\": \"left\", \"expected_turn\": \"right\", \"views\": [{\"step\": 5, \"heading\": -90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": -0.0}, {\"step\": 17, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.0, \"forward_of_end_m\": -0.0}], \"readings\": {\"direct\": [19.375, 18.625], \"match\": [0.24158242344856262, 0.2535659074783325]}}}, \"fixed\": {\"count\": 4, \"example\": {\"family\": \"reliability\", \"valid_frame\": true, \"action_ok\": true, \"calls\": [\"direct\", \"match\"], \"error\": null, \"trace\": {}, \"actual_frame\": 0, \"valid_frames\": [0, 1], \"actual_turn\": \"right\", \"expected_turn\": \"right\", \"views\": [{\"step\": 5, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 3.0, \"forward_of_end_m\": -0.0}, {\"step\": 14, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.5, \"forward_of_end_m\": -0.0}], \"readings\": {\"direct\": [19.75, 19.125], \"match\": [0.2535659372806549, 0.23455899953842163]}}}}",
+ "raw": "def decide(observation, tools):\n    direct = tools.direct()\n    point = tools.point()\n    frame = 0 if direct[1] > direct[0] else 1\n    if point[0] is not None and point[1] is not None:\n        h1, v1 = point[0]; h2, v2 = point[1]\n        if abs(h1 - h2) > 0.1 or abs(v1 - v2) > 0.1:\n            return frame, 'right' if direct[1] > direct[0] else 'left', {}\n    return frame, 'right' if direct[1] > direct[0] else 'left', {}",
+ "input_tokens": 1471,
+ "output_tokens": 150,
+ "seconds": 3.1755754731129855,
+ "seed": 7133,
+ "source": "def decide(observation, tools):\n    direct = tools.direct()\n    point = tools.point()\n    frame = 0 if direct[1] > direct[0] else 1\n    if point[0] is not None and point[1] is not None:\n        h1, v1 = point[0]; h2, v2 = point[1]\n        if abs(h1 - h2) > 0.1 or abs(v1 - v2) > 0.1:\n            return frame, 'right' if direct[1] > direct[0] else 'left', {}\n    return frame, 'right' if direct[1] > direct[0] else 'left', {}\n",
+ "parent": "def decide(observation, tools):\n    direct = tools.direct()\n    match = tools.match() if 'match' not in [None] else [0, 0]\n    frame = 0 if direct[1] > direct[0] else 1\n    if match[0] > match[1]:\n        return 0, 'right', {}\n    return frame, 'right' if direct[1] > direct[0] else 'left', {}\n",
+ "parent_hash": "a9feab4ddf1a7e4d2052fef79e8e5092760522f0e241403a2b9f996080db726b",
+ "diff": "--- \n+++ \n@@ -1,7 +1,9 @@\n def decide(observation, tools):\n     direct = tools.direct()\n-    match = tools.match() if 'match' not in [None] else [0, 0]\n+    point = tools.point()\n     frame = 0 if direct[1] > direct[0] else 1\n-    if match[0] > match[1]:\n-        return 0, 'right', {}\n+    if point[0] is not None and point[1] is not None:\n+        h1, v1 = point[0]; h2, v2 = point[1]\n+        if abs(h1 - h2) > 0.1 or abs(v1 - v2) > 0.1:\n+            return frame, 'right' if direct[1] > direct[0] else 'left', {}\n     return frame, 'right' if direct[1] > direct[0] else 'left', {}\n",
+ "rank": [
+  0.0,
+  8,
+  -48
+ ],
+ "parent_rank": [
+  0.0,
+  12,
+  -48
+ ],
+ "rows": [
+  {
+   "key": "0f85ff9f1fea0f574d",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005808270070701838,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "1168f91d0fdf997fd2",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0007857659365981817,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "18c5e14c481d3dc329",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0008164769969880581,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "288a4ad28678cb369b",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005781080108135939,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "2cd6fb0d7715636115",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005572829395532608,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "35708600474e362dd9",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005230240058153868,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "36e5ea5779468df5c4",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0007922379299998283,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "3820a8111fcd663ec2",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005660259630531073,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "430357f85b80eb899f",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0008943199645727873,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "57dc24dda846ecdb8f",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005763110239058733,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "62383abacf282597d5",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005801310762763023,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "66fa588dff1e679517",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005516731180250645,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "70c05e0650b2b47c01",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005461659748107195,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "70db6cd2bd043c0ac7",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005901060067117214,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "8220249300711cdf22",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005428639706224203,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "82319d87464933812c",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005945530720055103,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "944be26b8223c7d7f7",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0006054539699107409,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "9c4757cb45d4fde365",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005634899716824293,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "c4503f8514392e532c",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005911148618906736,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "c699b24abc49cdaf03",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005567111074924469,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "d0434f62ff8cfdcc1b",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005696150474250317,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "e7227dc7488a2e5557",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005495930090546608,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "ef4325591606d7ef04",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005819660145789385,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "f5ccc8c589061867d8",
+   "frame": 1,
+   "action": "left",
+   "trace": {},
+   "calls": [
+    "direct",
+    "point"
+   ],
+   "attempts": [
+    "direct",
+    "point"
+   ],
+   "seconds": 0.0005494330544024706,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  }
+ ],
+ "feedback": {
+  "still_wrong": {
+   "count": 20,
+   "example": {
+    "family": "endpoint",
+    "valid_frame": false,
+    "action_ok": true,
+    "calls": [
+     "direct",
+     "point"
+    ],
+    "error": null,
+    "trace": {},
+    "actual_frame": 1,
+    "valid_frames": [
+     0
+    ],
+    "actual_turn": "left",
+    "expected_turn": "left",
+    "views": [
+     {
+      "step": 5,
+      "heading": -90,
+      "pitch": 30,
+      "right_of_end_m": 0.75,
+      "forward_of_end_m": -0.0
+     },
+     {
+      "step": 14,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 0.25,
+      "forward_of_end_m": -0.0
+     }
+    ],
+    "readings": {
+     "direct": [
+      19.75,
+      18.875
+     ],
+     "point": [
+      [
+       0.35,
+       0.48
+      ],
+      null
+     ]
+    }
+   }
+  },
+  "regressed": {
+   "count": 4,
+   "example": {
+    "family": "reliability",
+    "valid_frame": true,
+    "action_ok": false,
+    "calls": [
+     "direct",
+     "point"
+    ],
+    "error": null,
+    "trace": {},
+    "actual_frame": 1,
+    "valid_frames": [
+     0,
+     1
+    ],
+    "actual_turn": "left",
+    "expected_turn": "right",
+    "views": [
+     {
+      "step": 5,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 3.0,
+      "forward_of_end_m": -0.0
+     },
+     {
+      "step": 14,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 2.5,
+      "forward_of_end_m": -0.0
+     }
+    ],
+    "readings": {
+     "direct": [
+      19.75,
+      19.125
+     ],
+     "point": [
+      null,
+      [
+       0.35,
+       0.48
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "accepted": false
+}

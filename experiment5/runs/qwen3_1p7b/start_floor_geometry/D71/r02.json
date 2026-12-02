@@ -1,0 +1,1911 @@
+{
+ "round": 2,
+ "arm": "D",
+ "start": "floor_geometry",
+ "model_tag": "qwen3_1p7b",
+ "model": "Qwen/Qwen3-1.7B",
+ "seed": 7102,
+ "gpu": "1",
+ "prompt": "Photograph direction at capture and target direction after walking can differ. Consider how recorded position changes the bearing. Write a complete executable Python robot controller to return to an object seen earlier.\nInputs for decide(observation, tools): observation['target'] is a category, ['views'] is two old camera poses in time order. Each has heading (degrees relative to final facing, +90 right, -90 left), pitch, right_of_end_m and forward_of_end_m (old camera relative to final position, metres), step. observation['movement'] is recorded actions. Target is hidden at endpoint; one left/right turn reveals it. Each problem is independent. Coordinate convention: if the old camera was x metres to the right of the endpoint, an object d metres ahead along a +90 old heading has final lateral coordinate x+d, or x-d for a -90 heading. Positive means turn right. The actual d is unknown. The starting method ignores x; consider a plausible estimate or visual evidence. You choose how and when to use it.\nThere are just TWO calls across all tools combined, including repeats. Choose only one or two readings to use. A returned None action gets zero. tools.match() gives two CLIP similarities (larger better). tools.identify() gives two old-frame visual identification logits; tools.direct() gives two RGB+motion turn logits ordered left,right. tools.locate() gives two estimated camera-to-target forward ranges in metres from RGB; 0 means not detected. tools.point() returns two entries (one per old image); each is [horizontal_fraction,vertical_fraction] at the estimated bottom of the object, or None when absent. Image top-left is (0,0). Only use tools explicitly listed below. The raw RGB values are available in observation['rgb'] as three 24x24 RGB arrays when the observation includes them. If supplied, observation['calibration'] gives the robot camera height over the floor in metres and vertical field of view in degrees. A positive pitch looks down. In the calibrated four-question layout, queried objects rest on the floor. All evidence comes from frozen readings on public RGB.\nReturn (frame_index:int 0 or 1, action:'left' or 'right', trace:small dict). Write plain Python functions only, no imports, type annotations, docstrings, printing, exception handling, variable attributes or dictionary methods. Standard sin,cos,tan,atan,atan2,radians,sqrt,abs,all,any,bool,dict,enumerate,float,int,len,list,max,min,range,round,sorted,sum,tuple,zip,str and arithmetic are available. Use square brackets to access fields. Optimize development accuracy, both members of a pair correct, then fewer calls. Respond with a short failure hypothesis and potential regression then ONE fenced python code block containing the entire program. Do not copy labels from examples into rules.\nAvailable tools: direct, identify, locate, match, point\nCommon example: [{\"observation\": {\"target\": \"garbage can\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.19941438734531403, 0.2411607950925827], \"identify\": [17.875, 23.375], \"direct\": [19.625, 19.125], \"locate\": [0.0, 4.5], \"point\": [null, [0.35, 0.68]]}, \"answer\": \"right\"}, {\"observation\": {\"target\": \"pillow\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.22206290066242218, 0.1982342004776001], \"identify\": [19.5, 22.5], \"direct\": [20.0, 19.375], \"locate\": [0.0, 2.5], \"point\": [null, [0.35, 0.48]]}, \"answer\": \"left\"}]\nStarting correct count: 42/80\nParent source:\ndef decide(observation, tools):\n    points = tools.point()\n    index = 1 if points[0] is None else 0\n    view = observation[\"views\"][index]\n    if points[index] is None:\n        score = tools.identify()\n        index = int(score[1] > score[0])\n        view = observation[\"views\"][index]\n        distance = 1.5\n    else:\n        vertical = points[index][1]\n        calibration = observation[\"calibration\"]\n        ray = atan((2 * vertical - 1) * tan(radians(calibration[\"vertical_fov_deg\"] / 2)))\n        angle = radians(view[\"pitch\"]) + ray\n        distance = calibration[\"height_m\"] / tan(angle) if angle > 0.02 else 12\n    x = view[\"right_of_end_m\"] + distance * (1 if view[\"heading\"] > 0 else -1)\n    return index, \"right\" if x > 0 else \"left\", {\"distance\": distance}\n\nPrevious scores and retention: [{\"round\": 1, \"correct\": 0, \"retained\": false}]\nStructured diagnostic comparison of last candidate vs parent: {\"summary\": {\"parent_correct\": 42, \"candidate_correct\": 0, \"total_questions\": 80, \"fixed_vs_parent\": 0, \"broken_vs_parent\": 42, \"valid_decisions\": 0, \"visual_budget_exceeded_errors\": 80, \"other_runtime_errors\": 0, \"sample_runtime_error\": \"ValueError: visual budget exceeded\"}, \"by_observable_regime\": {\"point_present\": {\"parent_correct\": 40, \"candidate_correct\": 0, \"total\": 77, \"delta\": -40}, \"offset_competes_with_heading\": {\"parent_correct\": 41, \"candidate_correct\": 0, \"total\": 79, \"delta\": -41}, \"large_lateral_offset_ge_1.5m\": {\"parent_correct\": 30, \"candidate_correct\": 0, \"total\": 56, \"delta\": -30}, \"point_both_null\": {\"parent_correct\": 2, \"candidate_correct\": 0, \"total\": 3, \"delta\": -2}, \"small_lateral_offset_lt_1.5m\": {\"parent_correct\": 12, \"candidate_correct\": 0, \"total\": 24, \"delta\": -12}, \"offset_reinforces_heading\": {\"parent_correct\": 1, \"candidate_correct\": 0, \"total\": 1, \"delta\": -1}}}",
+ "raw": "I'll write a complete executable Python robot controller to return to an object seen earlier, using the available tools and the given coordinate convention.\n\n```python\ndef decide(observation, tools):\n    # Get point information\n    points = tools.point()\n    index = 1 if points[0] is None else 0\n    \n    # Choose the best view based on point information\n    if points[index] is None:\n        # Use identify to determine which view is better\n        score = tools.identify()\n        index = int(score[1] > score[0])\n        view = observation[\"views\"][index]\n        distance = 1.5\n    else:\n        # Estimate distance using point information\n        vertical = points[index][1]\n        calibration = observation[\"calibration\"]\n        ray = atan((2 * vertical - 1) * tan(radians(calibration[\"vertical_fov_deg\"] / 2)))\n        angle = radians(view[\"pitch\"]) + ray\n        distance = calibration[\"height_m\"] / tan(angle) if angle > 0.02 else 12\n    \n    # Calculate x coordinate based on view and distance\n    x = view[\"right_of_end_m\"] + distance * (1 if view[\"heading\"] > 0 else -1)\n    \n    # Decide direction to move\n    return index, \"right\" if x > 0 else \"left\", {\"distance\": distance}\n```",
+ "source": "def decide(observation, tools):\n    # Get point information\n    points = tools.point()\n    index = 1 if points[0] is None else 0\n    \n    # Choose the best view based on point information\n    if points[index] is None:\n        # Use identify to determine which view is better\n        score = tools.identify()\n        index = int(score[1] > score[0])\n        view = observation[\"views\"][index]\n        distance = 1.5\n    else:\n        # Estimate distance using point information\n        vertical = points[index][1]\n        calibration = observation[\"calibration\"]\n        ray = atan((2 * vertical - 1) * tan(radians(calibration[\"vertical_fov_deg\"] / 2)))\n        angle = radians(view[\"pitch\"]) + ray\n        distance = calibration[\"height_m\"] / tan(angle) if angle > 0.02 else 12\n    \n    # Calculate x coordinate based on view and distance\n    x = view[\"right_of_end_m\"] + distance * (1 if view[\"heading\"] > 0 else -1)\n    \n    # Decide direction to move\n    return index, \"right\" if x > 0 else \"left\", {\"distance\": distance}\n",
+ "hash": "5d9e27cc5190bb6fe6943ac9e7325ca1a0db02a79137ded84040e36ab0e23e83",
+ "parent_hash": "2885aab9c7b482955874997ffab9fbe3533e537846b35390be6b0d67b8e0fa9d",
+ "parent_round": 0,
+ "diff": "--- \n+++ \n@@ -1,17 +1,25 @@\n def decide(observation, tools):\n+    # Get point information\n     points = tools.point()\n     index = 1 if points[0] is None else 0\n-    view = observation[\"views\"][index]\n+    \n+    # Choose the best view based on point information\n     if points[index] is None:\n+        # Use identify to determine which view is better\n         score = tools.identify()\n         index = int(score[1] > score[0])\n         view = observation[\"views\"][index]\n         distance = 1.5\n     else:\n+        # Estimate distance using point information\n         vertical = points[index][1]\n         calibration = observation[\"calibration\"]\n         ray = atan((2 * vertical - 1) * tan(radians(calibration[\"vertical_fov_deg\"] / 2)))\n         angle = radians(view[\"pitch\"]) + ray\n         distance = calibration[\"height_m\"] / tan(angle) if angle > 0.02 else 12\n+    \n+    # Calculate x coordinate based on view and distance\n     x = view[\"right_of_end_m\"] + distance * (1 if view[\"heading\"] > 0 else -1)\n+    \n+    # Decide direction to move\n     return index, \"right\" if x > 0 else \"left\", {\"distance\": distance}\n",
+ "rank": [
+  3,
+  0,
+  -125
+ ],
+ "visible_rank": [
+  2,
+  0,
+  -83
+ ],
+ "gate_rank": [
+  1,
+  0,
+  -42
+ ],
+ "input_tokens": 1904,
+ "output_tokens": 292,
+ "generation_seconds": 4.872588941827416,
+ "device_map": {
+  "": "cuda:0"
+ },
+ "rows": [
+  {
+   "key": "03c91ee1bcfb9e071d",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000717157032340765,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "062c67a182d9176417",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007181349210441113,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "074ce75998c718aff2",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.5
+   },
+   "calls": [
+    "point",
+    "identify"
+   ],
+   "attempts": [
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0006604250520467758,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "0c68d534e6f95a0679",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006584071088582277,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "10aaa99e19f38d37ea",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006923580076545477,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "116c7e7e161d62790f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000986273866146803,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "15c585fc79f3084c36",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006526040378957987,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1746c5f1bd38f86957",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007439360488206148,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "191752d9429519352a",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007085020188242197,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1f5d13c72a5958bcb9",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006580189801752567,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "24141606cab140935f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007038048934191465,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c80498a5e62e125f9",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006954849231988192,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c9896007661b29b53",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006740929093211889,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e397f712266eeb28f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007098549976944923,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e3dcc8e61f6bb7630",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006837379187345505,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e9363e9734ce44ec0",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006683929823338985,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "308454cd14fabfbac3",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006496710702776909,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "330081892500e65fcd",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007044959347695112,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "34c1378b601efa30d4",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006864289753139019,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3c888e7b9da4f9598b",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006367219612002373,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3f6cad27a3b10fa98c",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006452079396694899,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "436b91d25234c6b2c1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007249051705002785,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "45e0f01089be9fe665",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007157779764384031,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46bff1770335c58602",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006359789986163378,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46dd4431529e1c4986",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006548229139298201,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "49009701bd937c84b6",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006544529460370541,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4ccfb27ae0aa10ae37",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006687741260975599,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4dc72c417397fb5a94",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007253680378198624,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4e591ea0f43f05f5f7",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000698775053024292,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "501543ca64a83c630c",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006410488858819008,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "54898a5323c571b5b8",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006310520693659782,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "55eb52e5428fb003fc",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006537737790495157,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5cd0762095264a566a",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007076519541442394,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5f7ec8ac276247fd1f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006617270410060883,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5fd7c722f2ebbd008b",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006552899722009897,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6074da525c23caf9d2",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006570080295205116,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "610001d1105e2d40b1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006547910161316395,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "66c3a7a896e31fc98f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006522510666400194,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6a767374dbd55f8569",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0009977840818464756,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6c5ce13da47198b9a7",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006678600329905748,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6dd85f06cd0eaf1a6f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006607780233025551,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6e8ef18f4dde6ba36c",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006466282065957785,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7039b29864405ce7ee",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000636440934613347,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "70f9f3778d9d00b2d5",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006337438244372606,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75627ffd2e32decc91",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007389779202640057,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75863e91edae4f2357",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006741359829902649,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "77c0734fab679ebef1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006896459963172674,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7887dc30089536d491",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006543099880218506,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7bb3ee2424b4a01b52",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007306670304387808,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7cc07d2526899fd215",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006786750163882971,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "818d604bc141d80b02",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006754549685865641,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8378933114a8f4528b",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.5
+   },
+   "calls": [
+    "point",
+    "identify"
+   ],
+   "attempts": [
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0006753420457243919,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "85d7d341be40b740ba",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006507700309157372,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "885ce641cab8138937",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006637631449848413,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "895653b9d17390fd5c",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006759439129382372,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ab9e869556ba88dd7",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006775821093469858,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8c0b78f353bc1cce92",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006542331539094448,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ec8716800fcc85c84",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006661401130259037,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ed369574d1181a0da",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006315459031611681,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "904e2e43ac36ac24b6",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006391739007085562,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "91759234299aba7165",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007259130943566561,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9314b16410a0f9ca82",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006810410413891077,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "96086aa5057f869046",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006488661747425795,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "982d9aef01d7d10713",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006511940155178308,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9850df202aef645496",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006452060770243406,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9911918f4b8b2648ae",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000635361997410655,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2581e30a7f0dd148",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006643249653279781,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2aaff0a5fcede7e0",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.00073398114182055,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9cab80c8ef03a58e76",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006844198796898127,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9d79d54de24e157c93",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000630995025858283,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "a104e3be7f82679ef2",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006705881096422672,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "a930df1f39591710f5",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006508640944957733,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "aa69b7a6ce6f7ac466",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006586741656064987,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "abe9f9c925aef25e13",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006658600177615881,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ac669b871650df0225",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006566878873854876,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b026c7454cb2ad9bec",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006445338949561119,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b098ef9ddd277fe023",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006616311147809029,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b5aab8216f010707d1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006752170156687498,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b7eb67269b22b76060",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000659045996144414,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b7f5d9f780b5100b3c",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006658688653260469,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bd6152806f29764f3a",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006520969327539206,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bf3bc1a7c336437de6",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0009626278188079596,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c039f8751bb2166805",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006558620370924473,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c0ca4798d234ac0620",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007265389431267977,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c32909fa23ccaf3795",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006968327797949314,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5445e2f357b7b1c16",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007095548789948225,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5985dcd91d7aff5e1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006821020506322384,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5acd581cdc3cfbbf1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007215340156108141,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c982c36a0de3d5b30f",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.5
+   },
+   "calls": [
+    "point",
+    "identify"
+   ],
+   "attempts": [
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0006968509405851364,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "cecc9fec89ae82d821",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006665079854428768,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d7817a45b3c4ed1f28",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007028251420706511,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d78cc25b566a12bd2f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006750249303877354,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d859057420b939ea29",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007275200914591551,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d882ecc6355beac3c1",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0008620929438620806,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d97c16e6a6364f8111",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006725520361214876,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d9959f4c06dc811431",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006662961095571518,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "db13966135c7684f73",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006739131640642881,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dc189a45e7082f5c74",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0009067079517990351,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dde5a5b74070889185",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000645696884021163,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ded25d4fe7664e2160",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006827870383858681,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dfd0829e7208453caa",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007239340338855982,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e10b15c7b940fc0978",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 1.5
+   },
+   "calls": [
+    "point",
+    "identify"
+   ],
+   "attempts": [
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0034058389719575644,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "e1f16928e5a81da0d7",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0009998350869864225,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e3f8d26f9b4b16c93b",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006929819937795401,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e4b3beffa3ab6132c7",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.5
+   },
+   "calls": [
+    "point",
+    "identify"
+   ],
+   "attempts": [
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0007323389872908592,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e74b81f87de1ffb9a4",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006866969633847475,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e92122f9e347da9aba",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007008060347288847,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "eb8909a31f3f9ae16e",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007393038831651211,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ee0979d30dd01bf824",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006691981106996536,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "efb3f7fc7b1c9d0b4a",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006446859333664179,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f1657a831c87b6ff3c",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007286579348146915,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f46ef1cf9750bb3939",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000715488800778985,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f4e639bb4749ca4af3",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000656612915918231,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5e144a71cbc679b94",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006726731080561876,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5ea785488d7381116",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006798868998885155,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f73ddf5011893d7a42",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0007269240450114012,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb072b4c6bbeeec0df",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006711678579449654,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb2675f02f73600b86",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006543349009007215,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb570bef0a4972422e",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.0006770039908587933,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ff84f7120fb227d05f",
+   "frame": null,
+   "action": null,
+   "error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value",
+   "calls": [
+    "point"
+   ],
+   "attempts": [
+    "point"
+   ],
+   "seconds": 0.000720923999324441,
+   "isolated": true,
+   "ok": false
+  }
+ ],
+ "diagnostic": {
+  "summary": {
+   "parent_correct": 42,
+   "candidate_correct": 2,
+   "total_questions": 80,
+   "fixed_vs_parent": 0,
+   "broken_vs_parent": 40,
+   "valid_decisions": 3,
+   "visual_budget_exceeded_errors": 0,
+   "other_runtime_errors": 77,
+   "sample_runtime_error": "UnboundLocalError: cannot access local variable 'view' where it is not associated with a value"
+  },
+  "by_observable_regime": {
+   "point_present": {
+    "parent_correct": 40,
+    "candidate_correct": 0,
+    "total": 77,
+    "delta": -40
+   },
+   "offset_competes_with_heading": {
+    "parent_correct": 41,
+    "candidate_correct": 2,
+    "total": 79,
+    "delta": -39
+   },
+   "large_lateral_offset_ge_1.5m": {
+    "parent_correct": 30,
+    "candidate_correct": 2,
+    "total": 56,
+    "delta": -28
+   },
+   "point_both_null": {
+    "parent_correct": 2,
+    "candidate_correct": 2,
+    "total": 3,
+    "delta": 0
+   },
+   "small_lateral_offset_lt_1.5m": {
+    "parent_correct": 12,
+    "candidate_correct": 0,
+    "total": 24,
+    "delta": -12
+   },
+   "offset_reinforces_heading": {
+    "parent_correct": 1,
+    "candidate_correct": 0,
+    "total": 1,
+    "delta": -1
+   }
+  }
+ },
+ "accepted": false
+}

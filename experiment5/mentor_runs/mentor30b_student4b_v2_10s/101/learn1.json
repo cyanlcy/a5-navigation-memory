@@ -1,0 +1,612 @@
+{
+ "prompt": "Photograph direction at capture and target direction after walking can differ. Consider how recorded position changes the bearing. Write a complete executable Python robot controller to return to an object seen earlier.\nInputs for decide(observation, tools): observation['target'] is a category, ['views'] is two old camera poses in time order. Each has heading (degrees relative to final facing, +90 right, -90 left), pitch, right_of_end_m and forward_of_end_m (old camera relative to final position, metres), step. observation['movement'] is recorded actions. Target is hidden at endpoint; one left/right turn reveals it. Each problem is independent. Coordinate convention: if the old camera was x metres to the right of the endpoint, an object d metres ahead along a +90 old heading has final lateral coordinate x+d, or x-d for a -90 heading. Positive means turn right. The actual d is unknown. The starting method ignores x; consider a plausible estimate or visual evidence. You choose how and when to use it.\nThere are just TWO calls across all tools combined, including repeats. Choose only one or two readings to use. A returned None action gets zero. tools.match() gives two CLIP similarities (larger better). tools.identify() gives two old-frame visual identification logits; tools.direct() gives two RGB+motion turn logits ordered left,right. tools.locate() gives two estimated camera-to-target forward ranges in metres from RGB; 0 means not detected. tools.point() returns two entries (one per old image); each is [horizontal_fraction,vertical_fraction] at the estimated bottom of the object, or None when absent. Image top-left is (0,0). Only use tools explicitly listed below. The raw RGB values are available in observation['rgb'] as three 24x24 RGB arrays when the observation includes them. If supplied, observation['calibration'] gives the robot camera height over the floor in metres and vertical field of view in degrees. A positive pitch looks down. In the calibrated four-question layout, queried objects rest on the floor. All evidence comes from frozen readings on public RGB.\nReturn (frame_index:int 0 or 1, action:'left' or 'right', trace:small dict). Write plain Python functions only, no imports, type annotations, docstrings, printing, exception handling, variable attributes or dictionary methods. Standard sin,cos,tan,atan,atan2,radians,sqrt,abs,all,any,bool,dict,enumerate,float,int,len,list,max,min,range,round,sorted,sum,tuple,zip,str and arithmetic are available. Use square brackets to access fields. All tool methods take ZERO arguments. Use at most TWO tool calls in the whole function. Save each result to a variable. Output concise code, under 35 lines, without prose or comments. Keep the working parts of the parent. Score first on whole paired tasks (valid evidence and action on BOTH), then on action accuracy and fewer calls. Return one fenced Python program.\nDebugging guide: Reproduce a failure. Compare its execution with a successful case. Identify the first divergence. Change one cause and check the regression on an earlier success.\nParent source:\ndef decide(observation, tools):\n    scores = tools.match()\n    frame = int(scores[1] > scores[0])\n    heading = observation[\"views\"][frame][\"heading\"]\n    return frame, \"right\" if heading > 0 else \"left\", {\"heading\": heading}\n\nDevelopment feedback: {\"still_wrong\": {\"count\": 13, \"example\": {\"family\": \"endpoint\", \"valid_frame\": false, \"action_ok\": false, \"calls\": [\"match\"], \"error\": null, \"trace\": {\"heading\": 90}, \"actual_frame\": 1, \"valid_frames\": [0], \"actual_turn\": \"right\", \"expected_turn\": \"left\", \"views\": [{\"step\": 5, \"heading\": -90, \"pitch\": 30, \"right_of_end_m\": 0.75, \"forward_of_end_m\": -0.0}, {\"step\": 14, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 0.25, \"forward_of_end_m\": -0.0}], \"readings\": {\"match\": [0.2253071516752243, 0.23132143914699554]}}}, \"stable\": {\"count\": 11, \"example\": {\"family\": \"target\", \"valid_frame\": true, \"action_ok\": true, \"calls\": [\"match\"], \"error\": null, \"trace\": {\"heading\": 90}, \"actual_frame\": 1, \"valid_frames\": [1], \"actual_turn\": \"right\", \"expected_turn\": \"right\", \"views\": [{\"step\": 2, \"heading\": -90, \"pitch\": 30, \"right_of_end_m\": 3.0, \"forward_of_end_m\": -0.0}, {\"step\": 14, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.25, \"forward_of_end_m\": -0.0}], \"readings\": {\"match\": [0.21318334341049194, 0.2341012954711914]}}}}",
+ "raw": "```python\ndef decide(observation, tools):\n    frame = 0\n    scores = tools.match()\n    if scores[1] > scores[0]:\n        frame = 1\n    view = observation[\"views\"][frame]\n    heading = view[\"heading\"]\n    right_offset = view[\"right_of_end_m\"]\n    forward_offset = view[\"forward_of_end_m\"]\n    estimated_lateral = right_offset + (forward_offset if heading > 0 else -forward_offset)\n    action = \"right\" if estimated_lateral > 0 else \"left\"\n    return frame, action, {\"estimated_lateral\": estimated_lateral}\n```",
+ "input_tokens": 1165,
+ "output_tokens": 132,
+ "seconds": 1.0689923181198537,
+ "seed": 10101,
+ "source": "def decide(observation, tools):\n    frame = 0\n    scores = tools.match()\n    if scores[1] > scores[0]:\n        frame = 1\n    view = observation[\"views\"][frame]\n    heading = view[\"heading\"]\n    right_offset = view[\"right_of_end_m\"]\n    forward_offset = view[\"forward_of_end_m\"]\n    estimated_lateral = right_offset + (forward_offset if heading > 0 else -forward_offset)\n    action = \"right\" if estimated_lateral > 0 else \"left\"\n    return frame, action, {\"estimated_lateral\": estimated_lateral}\n",
+ "parent": "def decide(observation, tools):\n    scores = tools.match()\n    frame = int(scores[1] > scores[0])\n    heading = observation[\"views\"][frame][\"heading\"]\n    return frame, \"right\" if heading > 0 else \"left\", {\"heading\": heading}\n",
+ "parent_hash": "5e8da065da852c6a8d20e3c952c777dded68248122817a5de17fb60e7518c700",
+ "diff": "--- \n+++ \n@@ -1,5 +1,12 @@\n def decide(observation, tools):\n+    frame = 0\n     scores = tools.match()\n-    frame = int(scores[1] > scores[0])\n-    heading = observation[\"views\"][frame][\"heading\"]\n-    return frame, \"right\" if heading > 0 else \"left\", {\"heading\": heading}\n+    if scores[1] > scores[0]:\n+        frame = 1\n+    view = observation[\"views\"][frame]\n+    heading = view[\"heading\"]\n+    right_offset = view[\"right_of_end_m\"]\n+    forward_offset = view[\"forward_of_end_m\"]\n+    estimated_lateral = right_offset + (forward_offset if heading > 0 else -forward_offset)\n+    action = \"right\" if estimated_lateral > 0 else \"left\"\n+    return frame, action, {\"estimated_lateral\": estimated_lateral}\n",
+ "rank": [
+  0.25,
+  16,
+  -24
+ ],
+ "parent_rank": [
+  0.3333333333333333,
+  16,
+  -24
+ ],
+ "rows": [
+  {
+   "key": "0fc50254b9b7dc0a77",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 0.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00047492003068327904,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "1b132a35936363004e",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004718529526144266,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "21b97f78e5658e8a18",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004578100051730871,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "2a3de1de45ec5ceb57",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 0.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.000467873876914382,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "2d32a36d8c5da1d9c6",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00048014894127845764,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "300e842a894c915c5f",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 1.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00045031611807644367,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "327c707a0a92cae891",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.75
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0006135508883744478,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "3ef04ee44401e591cd",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 3.0
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004677779506891966,
+   "isolated": true,
+   "ok": false,
+   "good_frame": true,
+   "joint": false
+  },
+  {
+   "key": "43c091e01d6e3fac08",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0006158258765935898,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "4ac5c8d4eec1622c88",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 1.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00044679082930088043,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "4ec6a0d09d3006a89f",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00047170883044600487,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "5b8dac0c58ea6d6f7d",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 1.75
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004416331648826599,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "648401cf4271e27424",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 0.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004609888419508934,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "6e730f2b9f8c2d48b9",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004920801147818565,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "7350bda64bf8d9dbd5",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 1.0
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00047839595936238766,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "7e8e58d9e0d0279d92",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 1.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004406641237437725,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "968c69832b4fb8a4fb",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00045368890278041363,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "96dcd8379aea88bdca",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 3.0
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004453051369637251,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "9cae17a31d90bafe96",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 1.75
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00046494207344949245,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "ad9e8c37d43a84eaee",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 0.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.000481058144941926,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "b0345118459d9f432d",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.5
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004465370438992977,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "d6101fdbeeb6d85db5",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004506101831793785,
+   "isolated": true,
+   "ok": true,
+   "good_frame": true,
+   "joint": true
+  },
+  {
+   "key": "e705380d35bfa4dce9",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 2.25
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.0004696059040725231,
+   "isolated": true,
+   "ok": false,
+   "good_frame": false,
+   "joint": false
+  },
+  {
+   "key": "f7644f38e02a60f99c",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "estimated_lateral": 3.0
+   },
+   "calls": [
+    "match"
+   ],
+   "attempts": [
+    "match"
+   ],
+   "seconds": 0.00045569101348519325,
+   "isolated": true,
+   "ok": true,
+   "good_frame": false,
+   "joint": false
+  }
+ ],
+ "feedback": {
+  "still_wrong": {
+   "count": 13,
+   "example": {
+    "family": "endpoint",
+    "valid_frame": false,
+    "action_ok": false,
+    "calls": [
+     "match"
+    ],
+    "error": null,
+    "trace": {
+     "estimated_lateral": 0.25
+    },
+    "actual_frame": 1,
+    "valid_frames": [
+     0
+    ],
+    "actual_turn": "right",
+    "expected_turn": "left",
+    "views": [
+     {
+      "step": 5,
+      "heading": -90,
+      "pitch": 30,
+      "right_of_end_m": 0.75,
+      "forward_of_end_m": -0.0
+     },
+     {
+      "step": 14,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 0.25,
+      "forward_of_end_m": -0.0
+     }
+    ],
+    "readings": {
+     "match": [
+      0.2253071516752243,
+      0.23132143914699554
+     ]
+    }
+   }
+  },
+  "stable": {
+   "count": 10,
+   "example": {
+    "family": "target",
+    "valid_frame": true,
+    "action_ok": true,
+    "calls": [
+     "match"
+    ],
+    "error": null,
+    "trace": {
+     "estimated_lateral": 2.25
+    },
+    "actual_frame": 1,
+    "valid_frames": [
+     1
+    ],
+    "actual_turn": "right",
+    "expected_turn": "right",
+    "views": [
+     {
+      "step": 2,
+      "heading": -90,
+      "pitch": 30,
+      "right_of_end_m": 3.0,
+      "forward_of_end_m": -0.0
+     },
+     {
+      "step": 14,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 2.25,
+      "forward_of_end_m": -0.0
+     }
+    ],
+    "readings": {
+     "match": [
+      0.21318334341049194,
+      0.2341012954711914
+     ]
+    }
+   }
+  },
+  "regressed": {
+   "count": 1,
+   "example": {
+    "family": "target",
+    "valid_frame": true,
+    "action_ok": false,
+    "calls": [
+     "match"
+    ],
+    "error": null,
+    "trace": {
+     "estimated_lateral": 3.0
+    },
+    "actual_frame": 0,
+    "valid_frames": [
+     0
+    ],
+    "actual_turn": "right",
+    "expected_turn": "left",
+    "views": [
+     {
+      "step": 5,
+      "heading": -90,
+      "pitch": 30,
+      "right_of_end_m": 3.0,
+      "forward_of_end_m": -0.0
+     },
+     {
+      "step": 14,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 2.5,
+      "forward_of_end_m": -0.0
+     }
+    ],
+    "readings": {
+     "match": [
+      0.22089113295078278,
+      0.19925682246685028
+     ]
+    }
+   }
+  }
+ },
+ "accepted": false
+}
