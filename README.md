@@ -1,110 +1,135 @@
-# Can an AI learn to debug a robot’s visual memory?
+# AI 能学会自己修好机器人的“视觉记忆”吗？
 
-A robot saw a laptop, turned away, and walked across the room. To find it again, which old photo should it look at, and should it turn left or right **from where it stands now**?
+> **香港中文大学（深圳）`CSC5051: Natural Language Processing` 期末项目（Track A5: 密封评测下的自我改进 / RSI-Exam）**
 
-We gave a coding model a working navigation program and a budget of 12 attempts to improve it. Across five runs, the model that revised its code using examples of its mistakes averaged **58.8 correct turns out of 120** in held-out rooms. Independent rewrites averaged **59.6**, and the starting program got **61**. We could trace individual fixes through several versions, but they did not add up to a reliable improvement on new routes.
+想象一个家用机器人：它在房间里路过看到了一台笔记本电脑，转身走到了房间另一头，现在看不见它了。机器人手里只有**两张以前拍下的老照片**（附带拍照时自己的站位和朝向），以及几个固定不动的视觉小工具（用 CLIP 看图匹配，用 Qwen2.5-VL 找物体坐标、估距离、猜左右）。
 
-This repository contains the main experiment and a smaller follow-up for the [CUHK-Shenzhen NLP final project, Track A5](https://nlp-course-cuhksz.github.io/final-project.html).
+现在问机器人一个看似简单、却暗藏空间几何陷阱的问题：**从你现在站的位置出发，该参考哪张老照片？该往左转还是往右转，才能重新看到那个物体？**
 
-## Reproduce the numbers and replay traces
+我们把这个导航任务做成了一套**防作弊、双层物理隔离、隐藏考场只考一次**的评测基准，系统检验：**把代码模型放进“看反馈 → 改 Python 控制程序 → 在沙盒重考”的循环里，它到底能不能越改越好？**
 
-From the repository root, run these commands with Python 3.9 or newer. All five use only the Python standard library and saved/cached inputs. No model download or GPU is required.
+---
+
+### 核心结论速览
+
+1. **小模型（4B）表面越改越高，一进新房间全露馅（实验三）**：给 `Qwen3-4B` 一个最简单的 5 行起始程序 `v0.py`（开发集 55/120，隐藏新房间 61/120）和 12 次修改机会，三组在开发集上全部涨分，但在 14 个从未见过的隐藏新房间里，平均分全部不如原始 5 行代码（独立重写 **59.6**、迭代留优 **59.4**、额外看错题 **58.8**）。个体修补往往是“拆东墙补西墙”（如 `B47` 第 7 轮在同一房间救回微波炉、改坏凳子）。
+2. **迭代自我改进存在清晰的「模型规模相变」（实验五）**：在完全相同的提示词和 12 轮预算下，把同家族模型从 **`1.7B → 4B → 14B → 30B-A3B-FP8`** 一路放大后，**30B 首次出现统计显著的迭代优势**——迭代留优组（B）显著领先独立重写组（A）**+3.00 个百分点**（房间聚类 95% 区间 `[+1.48, +4.46]`），**4/5 个种子在隐藏新房间超越 `v0`**，并在同一个 Seed 47 上自主写出了结合位移与距离的几何公式，从 0/30 一举攻克 **21/30 对换终点题**！
+3. **验证门控与起始范式决定“稳不稳”（实验五）**：把开发集的 12 个房间分层拆成“8 间搜索 + 4 间隐藏门控”（Arm D），能显著稳住中尺度模型 `14B`（相比 A 提升 **+0.83 pp**，过拟合缺口减半）；而如果把起点换成未校准的针孔几何 `floor_geometry`（63/120），`14B` 能做到零过拟合精修（5/10 次超越起点，最高 65/120），说明中尺度模型更擅长**范式内精修**而非从零发现物理范式。
+4. **“大模型写口诀、小模型改代码”仍卡在执行瓶颈（实验四 & 五）**：扩展到 10 个随机种子、在原有 8 房间与 AI2-THOR 新采的 16 个无捷径房间（共 80 组配对迁移实验）上测试发现，哪怕 `30B` 导师写出了 **19/20 条高质量物理调试规则**，冻结的 `4B` 学生也几乎无法在单步校准中把一句自然语言口诀落地成有效代码改动（0/40 次隐藏集净胜）。
+
+---
+
+## 一键离线复现全部表格与回放轨迹（无需 GPU / 无需下载模型）
+
+在仓库根目录用 Python 3.9+ 运行以下 5 条命令（全部只依赖 Python 标准库与仓库内已保存的公开缓存与锁定记录）：
 
 ```sh
-python3 experiment3/src/analyze_results.py
-python3 experiment3/src/replay_trace.py
-python3 experiment4/audit.py
-python3 experiment5/src/ceiling_audit.py
-python3 experiment5/src/analyze_exp5.py
+python3 experiment3/src/analyze_results.py   # 复现实验三主表、跨种子方差、单次成功成本与哈希校验
+python3 experiment3/src/replay_trace.py      # 一键回放 B47 失败链路，并在隔离沙盒中实时重跑验证
+python3 experiment4/audit.py                 # 校验实验四图像哈希、房间划分与迁移曲线
+python3 experiment5/src/ceiling_audit.py     # 计算冻结视觉工具的感知天花板标尺与 4B 180 题误差归因
+python3 experiment5/src/analyze_exp5.py      # 复现实验五 4 模型尺度、协议消融与 10-seed 跨尺度迁移全表
 ```
 
-- `experiment3/src/analyze_results.py` checks dataset lock hashes (`dataset_lock.json`) and candidate source SHA-256 hashes, reconstructs the main table with cross-seed variance, overfitting gaps, cost-per-success metrics, room-cluster bootstrap intervals, and traces fixes back to their parent versions.
-- `experiment3/src/replay_trace.py` replays any accepted revision chain (default: `B47`, `r00 -> r03 -> r07`) with model hypotheses, unified diffs, concrete fixed/broken held-out examples, and live verification via isolated `python3 -I -S execute.py` subprocesses. Run `--list` to inspect all 15 runs, `--run B11` to inspect another run, or `--verify-all` to live-verify all 120 questions across every revision in the chain.
-- `experiment4/audit.py` checks image hashes, the four room splits, and the program selected at each attempt in the follow-up.
-- `experiment5/src/ceiling_audit.py` computes the perceptual/geometric ceiling ruler (`v0 61 -> floor_geometry 63 -> calibrated_geometry 67 -> oracle_frame 69`) and the 180-proposal failure taxonomy for Study 3.
-- `experiment5/src/analyze_exp5.py` verifies source hashes across all 145 new runs (1,740 proposals across `Qwen3-1.7B / 4B / 14B / 30B-A3B-FP8`) and reconstructs the multi-scale matrix, cost/compliance metrics, room-cluster 95% CIs, and 10-seed cross-scale guide-transfer tables.
+- 运行 `python3 experiment3/src/replay_trace.py --list` 可列出实验三全部 15 条运行链；加 `--run B11` 可查看任意一条链的代码 diff 与逐题得失；加 `--verify-all` 会在隔离的 `python3 -I -S execute.py` 子进程中实时全量重跑 120 道隐藏题并校验逐题一致。
+- 所有离线计算生成的结果表位于 [experiment3/results/](experiment3/results)、[experiment4/](experiment4) 与 [experiment5/results/](experiment5/results)。重新采样新代码需要对应模型权重与 Linux GPU 环境。
 
-Read the resulting [Study 3 main table](experiment3/results/main.csv), [Study 3 cost table](experiment3/results/cost.csv), [Study 4 follow-up curves](experiment4/transfer_curve.csv), and [Study 5 multi-scale matrix](experiment5/results/exp5_main_matrix.csv). Generating new candidate programs from scratch requires the model weights and a Linux GPU environment.
+---
 
-## What changed across the experiments?
+## 五个递进研究阶段一览
 
-| Study | What the AI could change | What happened |
-| --- | --- | --- |
-| 1. Pick the photos | Choose a rule for selecting two old photos. | Independent attempts averaged 61.3% on unseen rooms. Revising from feedback averaged 60.7%. [Scores](earlier-studies/photo-selection.csv) |
-| 2. Pick the decision rule | Search 25 ways to use photos and movement history. | Increasing the budget from six to twelve attempts helped both groups. They ended at 69.67% and 69.50%. [Budget curve](earlier-studies/rule-search.csv) |
-| 3. Write the program | Rewrite a Python controller or revise the best previous version. | All three groups improved on development routes. None beat the starting program on average in held-out rooms. |
-| 4. Write a debugging guide | Carry a short learned instruction into a fresh program after taking away the old code. | One of three seeds produced a guide that helped one new starting program. The pilot stopped below its two-seed expansion threshold. |
-| 5. Scale models, protocols & mentors | Scale `Qwen3` (`1.7B -> 4B -> 14B -> 30B-A3B-FP8`), add aggregate diagnostics (`C_agg`), room-stratified validation gating (`D`), geometric starter (`floor_geometry`), and 10-seed `30B -> 4B` guide transfer on 16 new AI2-THOR rooms. | **Phase transition at 30B**: iterative revision (`B`) significantly beats independent rewrites (`A`) by **+3.00 pp** (`[+1.48, +4.46]`, 4/5 seeds beat `v0`, same-seed `B47` solves 21/30 endpoint pairs). Room-gating (`D`) stabilizes `14B` (`+0.83 pp` over `A`). 10-seed `30B -> 4B` guide transfer yields 0/20 held-out wins despite 19/20 valid rules. |
+| 研究阶段 | AI 被允许修改什么？ | 核心发现了什么？ | 数据入口 |
+| --- | --- | --- | --- |
+| **1. 选老照片规则** | 在 24 组权重中挑选“如何挑两张旧照”的规则 | 独立尝试在 unseen 房间平均 61.3%，带反馈迭代为 60.7% | [photo-selection.csv](earlier-studies/photo-selection.csv) |
+| **2. 选决策规则** | 在 25 种人工写好的照片+运动规则中搜索 | 预算从 6 轮扩到 12 轮对两组均有帮助，最终接近（69.67% vs 69.50%） | [rule-search.csv](earlier-studies/rule-search.csv) |
+| **3. 写控制程序（主基准）** | 用 `Qwen3-4B` 直接改写 Python 控制器 `decide(observation, tools)` | 三组在开发集均涨分，但在 14 个隐藏新房间**均未超越 5 行起点 `v0`（61/120）** | [main.csv](experiment3/results/main.csv) |
+| **4. 写自然语言调试口诀** | 扔掉旧代码，只把学到的 ≤35 词“避坑指南”带给全新起点程序 | 3 个种子仅 1 个有效（seed 47 使 `direct` 从 2/6 对涨到 3/6 对），未达 2 种子扩展门槛 | [transfer_curve.csv](experiment4/transfer_curve.csv) |
+| **5. 规模、协议与跨尺度大扩展** | 扩大到 `1.7B / 4B / 14B / 30B-A3B-FP8` 四尺度 + 聚合诊断 `C_agg` / 房间门控 `D` + 几何起点 + 新采 16 无捷径房间 10-seed `30B→4B` 迁移 | **30B 出现显著迭代相变**（`B - A = +3.00 pp`，4/5 种子胜过 `v0`，同种子 `B47` 攻克 21/30 换终点对）；房间门控稳住 `14B`；`30B→4B` 指南迁移仍受限于小模型执行力 | [exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv) |
 
-The tasks and scoring rules changed between studies. Compare methods **within a study**.
+*(注：不同研究阶段之间的任务定义与计分规则逐步升级，请**在同一研究阶段内部**做方法对照。)*
 
-## The main comparison
+---
 
-Each group used the same frozen coding model (`Qwen3-4B-Instruct-2507`), five paired seeds (`11, 29, 47, 71, 101`), and twelve proposals per seed (60 proposals and 7,200 dev evaluations per arm). Each candidate ran in a clean isolated Python `-I -S` worker (with Linux seccomp/chroot sealing in the formal run) and could consult the frozen visual tools at most twice per question. We selected programs on development data, locked the checkpoints, and scored each distinct frozen program once on the held-out set (14 unseen rooms, 120 questions).
+## 实验三详解：4B 迭代改代码为什么没赢过 5 行基线？
 
-| Condition | Dev correct / 120 (mean ± SD) | Held-out correct / 120 (mean ± SD) | Dev gain (pp) | Held-out gain (pp) | Overfitting gap (pp, mean ± SD) |
+每组使用同一冻结代码模型（`Qwen3-4B-Instruct-2507`）、5 个配对随机种子（`11, 29, 47, 71, 101`）、每种子 **12 次尝试**（每组总计 60 次生成、7,200 次开发集评测）。候选代码在干净隔离的 Python `-I -S` 沙盒中逐题执行（正式评测开启 Linux `libseccomp` 禁网 + 空目录 `chroot` + `uid 65534`），每题最多调用 2 次冻结视觉工具。选优完成后锁定全部源码哈希，在 **14 个从未见过的隐藏房间（120 题）** 上**只考一次**。
+
+### 主结果、过拟合缺口与跨种子方差
+
+| 对照条件 | 开发集正确数 / 120<br>（均值 ± 标准差） | 隐藏集正确数 / 120<br>（均值 ± 标准差） | 开发增益 (pp) | 隐藏增益 (pp) | 过拟合缺口 (pp)<br>（均值 ± 标准差） |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Starting program (`v0.py`) | 55.0 | 61.0 | 0.00 | 0.00 | 0.00 |
-| A. Independent rewrites from `v0` | 61.4 ± 2.19 | 59.6 ± 0.55 | +5.33 | -1.17 | +6.50 ± 1.60 |
-| B. Inherit best code + score history | 60.4 ± 2.88 | 59.4 ± 2.07 | +4.50 | -1.33 | +5.83 ± 0.83 |
-| C. Inherit best + scores + error examples | 57.0 ± 1.41 | 58.8 ± 0.84 | +1.67 | -1.83 | +3.50 ± 1.49 |
+| 起始程序 `v0.py`（5 行） | 55.0 | **61.0** | 0.00 | 0.00 | 0.00 |
+| **A. 每次从 `v0` 独立重写** | 61.4 ± 2.19 | 59.6 ± 0.55 | +5.33 | -1.17 | +6.50 ± 1.60 |
+| **B. 继承最优代码 + 历轮分数** | 60.4 ± 2.88 | 59.4 ± 2.07 | +4.50 | -1.33 | +5.83 ± 0.83 |
+| **C. B + 上轮修好/改坏错题样例** | 57.0 ± 1.41 | 58.8 ± 0.84 | +1.67 | -1.83 | +3.50 ± 1.49 |
 
-Cross-seed variances (sample variance across 5 seeds) are 4.8 / 8.3 / 2.0 on dev and 0.3 / 4.3 / 0.7 on held-out for Arms A / B / C (see [main.csv](experiment3/results/main.csv) and [paired_seeds.csv](experiment3/results/paired_seeds.csv)). Room-cluster 95% bootstrap intervals across the 14 held-out rooms all span zero: `B - A = -0.17 pp` (`[-2.20, +1.72]`), `C - B = -0.50 pp` (`[-2.73, +1.73]`), and `C - A = -0.67 pp` (`[-3.17, +2.04]`) ([paired_room_intervals.csv](experiment3/results/paired_room_intervals.csv)).
+- 5 种子样本方差：开发集为 `4.8 / 8.3 / 2.0`，隐藏集为 `0.3 / 4.3 / 0.7`（见 [paired_seeds.csv](experiment3/results/paired_seeds.csv)）。
+- 14 个隐藏房间的配对整群 Bootstrap 95% 置信区间全部跨越 0：`B − A = -0.17 pp` (`[-2.20, +1.72]`)、`C − B = -0.50 pp` (`[-2.73, +1.73]`)、`C − A = -0.67 pp` (`[-3.17, +2.04]`)（[paired_room_intervals.csv](experiment3/results/paired_room_intervals.csv)）。
 
-### Budget, compute cost, and cost per success
+### 预算、算力开销与单次成功成本（Cost per Success）
 
-All arms shared an identical proposal budget (60 coding-model calls and 7,200 dev evaluations across 5 seeds); wall-clock generation time is reported separately.
+三组严格对齐调用预算（60 次生成 / 7,200 次开发集评测），端到端耗时（wall-clock）单独汇报：
 
-| Arm | Proposals | Total tokens (in + out) | Wall-clock (s) | Valid proposals | Accepted dev edits (tokens / edit) | Held-out wins > `v0` | Cost per held-out win |
+| 组别 | 调用数 | 总 Token（输入 + 输出） | 生成耗时 (s) | 合法可执行率 | 开发保留修改（单次开销） | 隐藏集胜过 `v0` | **单次隐藏集胜出成本** |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A | 60 | 112,287 (84,420 + 27,867) | 535.3 | 35 / 60 (58.3%) | 11 (10,208 tok) | 0 / 5 | ∞ (no win) |
-| B | 60 | 128,857 (102,005 + 26,852) | 519.2 | 44 / 60 (73.3%) | 6 (21,476 tok) | 1 / 5 (`B11`: 63) | 60 calls / 128,857 tok / 519.2 s |
-| C | 60 | 142,871 (117,663 + 25,208) | 478.8 | 49 / 60 (81.7%) | 5 (28,574 tok) | 0 / 5 | ∞ (no win) |
+| A | 60 | 112,287 (84,420 + 27,867) | 535.3 | 35 / 60 (58.3%) | 11 次 (10,208 tok) | 0 / 5 | ∞（无胜出） |
+| B | 60 | 128,857 (102,005 + 26,852) | 519.2 | 44 / 60 (73.3%) | 6 次 (21,476 tok) | 1 / 5 (`B11`: 63) | 60 次 / 128,857 tok / 519.2 s |
+| C | 60 | 142,871 (117,663 + 25,208) | 478.8 | 49 / 60 (81.7%) | 5 次 (28,574 tok) | 0 / 5 | ∞（无胜出） |
 
-Inheriting code and diagnostic examples raised proposal validity from 58.3% (A) to 73.3% (B) and 81.7% (C) and shrank the overfitting gap from +6.50 pp to +3.50 pp, but only 1 of 15 runs (`B11`, 63/120) beat `v0` on the sealed held-out set ([cost.csv](experiment3/results/cost.csv)).
+可见继承代码与错例反馈把“写出能跑通的代码”的比例从 **58.3% 提高到 81.7%**、把过拟合缺口从 +6.50 pp 压低到 +3.50 pp，但 15 次完整跑完仅有 `B11` 一次在隐藏集打赢 `v0`（[cost.csv](experiment3/results/cost.csv)）。
 
-### Concrete failure trace (`B47`: `r00 -> r03 -> r07`)
+### 经典失败案例追踪（`B47`: `r00 → r03 → r07`）
 
-One edit (`B47` round 7) told the robot to trust the vision model’s `direct` turn logits when `tools.point()` returned `None` on both photos. On held-out room `FloorPlan22`, that rescued a **microwave** question (`368a21a5e9da04c409`, truth `left`) while simultaneously breaking a **stool** question (`0ae6c87fa46043d894`, truth `right`) that round 3 had previously fixed. Run `python3 experiment3/src/replay_trace.py` to replay the full `B47` chain live in isolated workers, or inspect [the recorded edit and its parent](experiment3/formal/runs/B47/r07.json), [the replay images for both cases](experiment3/results/B47_replay.jpg), and [the 2×2 factorial edit removal results](experiment3/results/factorial.csv). A limitation of this test was that both objects in each held-out target pair appeared in the same old photograph.
+在 `B47` 第 7 轮，模型为了解决定位失败的情况，加了一条补丁：“如果 `tools.point()` 在两张老照片里都没找到物体，就直接采用视觉模型 `tools.direct()` 的左右猜测”。结果在同一个隐藏房间 **`FloorPlan22`** 里：
+- **救回了一道“找微波炉”题**（`368a21a5e9da04c409`，正确答案 `left`）；
+- **却同时把同一间房的“找凳子”题改坏了**（`0ae6c87fa46043d894`，正确答案 `right`）——而且这道凳子题恰恰是它自己第 3 轮修好的！
 
-## What did the guide learn?
+运行 `python3 experiment3/src/replay_trace.py` 即可在本地隔离沙盒里实时重现这一整条修改链，也可直接查看 [第 7 轮完整记录](experiment3/formal/runs/B47/r07.json)、[两道题的左右实转对比图](experiment3/results/B47_replay.jpg) 与 [2×2 撤补丁因子验证](experiment3/results/factorial.csv)（把第 3/7 轮补丁都撤回，隐藏分反而回到 61/120）。
 
-The follow-up introduced pairs where changing the target required changing the photo. Other pairs changed the endpoint or covered part of one old image. Eight pilot rooms were divided among learning, guide selection, adaptation and final evaluation. The last two rooms contained **six pairs**. One point required the correct photo and turn on both questions in a pair.
+---
 
-One [retained guide](experiment4/runs_v2/47/guide_lock.json) advised checking that a visual tool had returned a point before using its coordinates. With that sentence, one fresh program improved from **2/6 to 3/6** pairs. It now turned right for a laptop and left for a plant at the same endpoint. The other starting program stayed at 3/6, and the other two seeds kept the original guide. Neither group solved a complete endpoint-change pair. The small sample and single successful seed limit what we can claim about transfer.
+## 实验四详解：把经验浓缩成一句“调试口诀”能迁移吗？
+
+为了弥补实验三中“同一对换目标题的两个物体都在同一张老照片里”的局限，实验四设计了三类更严格的反捷径题对：**换目标必须换照片**、**换终点位置翻转转向**、**遮挡其中一张老照片下半部 75%**。8 个先导房间分为学习、校准、适应与留出（留出集含 6 对题，每对必须两题的选图和转向**全部正确**才得 1 分）。
+
+3 个随机种子中，只有 [seed 47 保留的指南](experiment4/runs_v2/47/guide_lock.json)（*“在用物体坐标决定转向之前，先检查点位结果不为空”*）让全新起始程序 `direct` 在留出集上从 **2/6 提升到 3/6 对**；其余 2 个种子保留原指南，未达到预定的 2 种子扩展门槛。
 
 ![Guide transfer across four code revisions](experiment4/transfer_curve.png)
 
-## Multi-scale scaling, protocol design & cross-scale transfer (Experiment 5)
+---
 
-To diagnose *why* Study 3 failed—model capacity, myopic single-example feedback, or paradigm-discovery barriers—we ran **145 additional sealed runs (1,740 proposals)** across four same-family `Qwen3` scales (`1.7B`, `4B`, `14B`, `30B-A3B-Instruct-2507-FP8`), five equal-budget arms (`A`, `B`, `C`, `C_agg`, and room-stratified validation gate `D`), two starting paradigms (`v0` vs. uncalibrated `floor_geometry`), and 10-seed cross-scale guide transfer (`4B -> 4B` vs. `30B -> 4B`) across both the original 8-room pilot and a newly collected 16-room AI2-THOR benchmark (`noshortcut_v2`, 96 questions / 48 pairs). All hidden scores were evaluated once inside the double-`chroot` + `libseccomp` + `uid 65534` verifier ([seal_exp5_container.py](experiment5/src/seal_exp5_container.py), [sealed_verifier.json](experiment5/sealed_verifier.json)).
+## 实验五详解：规模相变、协议改进与跨尺度迁移（广度 × 深度大扩展）
 
-### 1. Perceptual ceiling vs. code-search gap (Exp 5.0)
+为了彻底回答“实验三到底为什么失败——是 4B 太小、是反馈协议太短视，还是从零发现几何太难？”，我们在双 RTX 5090 上追加了 **145 组预注册密封实验（1,740 次隔离代码生成）**，覆盖四档同家族 `Qwen3` 模型（`1.7B / 4B / 14B / 30B-A3B-Instruct-2507-FP8`）、五种等预算协议（`A / B / C / C_agg / D`）、两种起始范式（`v0` vs. `floor_geometry`），并在 AI2-THOR 中新采了 **16 个完全不重叠的无捷径房间（`noshortcut_v2`，96 题 / 48 对）** 跑完 10-seed 跨尺度导师迁移。全部隐藏集均在原版双层 `chroot + libseccomp + uid 65534` 容器中一次性封存打分（[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)、[sealed_verifier.json](experiment5/sealed_verifier.json)）。
 
-Fitting a single scale factor (`1.8x`) on `dev` only to correct `Qwen2.5-VL-7B`'s downward `point[1]` bias lifts `floor_geometry` from `68 -> 80/120` on `dev` and **`63 -> 67/120`** on `hidden` (19/30 endpoint pairs; oracle evidence frame reaches `69/120`, [exp5_0_ceiling_ruler.csv](experiment5/results/exp5_0_ceiling_ruler.csv)). In Study 3 (`4B`), **47/52 invalid proposals (90.4%)** died from `visual budget exceeded`, and only **1/128 valid proposals** actually used `right_of_end_m` in computation ([exp5_0_exp3_failure_audit.csv](experiment5/results/exp5_0_exp3_failure_audit.csv)).
+### 1. 感知天花板标尺与 4B 失败归因（Exp 5.0）
+- **任务并不是纯噪声无解**：仅在开发集上给针孔几何 `floor_geometry` 拟合一个缩放系数 `1.8×`（修正 `Qwen2.5-VL-7B` 接地点 `point[1]` 系统性偏低导致的距离低估，总调用仍 ≤2 次），开发集从 68 涨至 **80/120**，隐藏集从 63 涨至 **67/120**（换终点全对 **19/30 对**；给定真实证据帧上限为 **69/120**，[exp5_0_ceiling_ruler.csv](experiment5/results/exp5_0_ceiling_ruler.csv)）。
+- **4B 到底错在哪**：实验三全部 52 次无效提交中 **47 次（90.4%）死于 `visual budget exceeded`**（重复调工具），且 128 个能跑通的程序里仅 **1 个** 在算式中用到了机器人位移 `right_of_end_m`，**0 个**写出了针孔三角公式（[exp5_0_exp3_failure_audit.csv](experiment5/results/exp5_0_exp3_failure_audit.csv)）。
 
-### 2. Model-scale phase transition on `v0` (`B` vs. `A`, Exp 5.1)
+### 2. 四档模型尺度扩展：30B 迎来显著的迭代相变（Exp 5.1，`v0` 起点）
 
-| Qwen3 Scale (identical `RULES`, 5 seeds × 12 rounds) | Arm A Hidden / 120 | Arm B Hidden / 120 | `B - A` (room-cluster 95% CI) | Arm B wins > `v0` | Cost / hidden win (Arm B) | Arm B endpoint pairs / 30 | Arm B offset usage / 60 |
+| 同家族 Qwen3 模型（提示词与预算完全一致） | A 组隐藏 / 120 | B 组隐藏 / 120 | **B − A（95% 区间）** | B 组胜过 `v0` | B 组单次胜出成本 | B 组换终点全对 / 30 | B 组使用位移 `x` / 60 |
 | --- | ---: | ---: | :---: | ---: | ---: | ---: | ---: |
 | `Qwen3-1.7B` | 61.4 ± 3.13 | 59.8 ± 0.45 | **-1.33 pp** `[-2.22, -0.61]` | 0 / 5 | ∞ | 0.0 | 24 |
-| `Qwen3-4B-Instruct-2507` *(Exp 3)* | 59.6 ± 0.55 | 59.4 ± 2.07 | **-0.17 pp** `[-2.20, +1.72]` | 1 / 5 | 60 calls / 128.9k tok | 0.0 | 0 |
+| `Qwen3-4B-Instruct-2507` *(实验三)* | 59.6 ± 0.55 | 59.4 ± 2.07 | **-0.17 pp** `[-2.20, +1.72]` | 1 / 5 | 60 次 / 128.9k tok | 0.0 | 0 |
 | `Qwen3-14B` | 59.6 ± 1.67 | 58.8 ± 1.30 | **-0.67 pp** `[-2.59, +1.21]` | 0 / 5 | ∞ | 0.2 | 6 |
-| **`Qwen3-30B-A3B-FP8`** | 57.8 ± 1.30 | **61.4 ± 2.61** | **+3.00 pp `[+1.48, +4.46]`** | **4 / 5** | **15 calls / 32.9k tok** | **5.4** | **28** |
+| **`Qwen3-30B-A3B-FP8`** | 57.8 ± 1.30 | **61.4 ± 2.61** | **+3.00 pp `[+1.48, +4.46]`** | **4 / 5** | **15 次 / 32.9k tok** | **5.4** | **28** |
 
-- **Same-seed mechanistic contrast (`B47`: `4B` vs. `30B`)**: On seed `47`, `4B B47` ignored `right_of_end_m` and regressed to `59/120` (`0/30` endpoint pairs). On the exact same seed, `30B B47` (`0bc21e13e727`) synthesized `lateral = right_offset ± d * (1 - h)` combining `locate()`, `point()`, and `right_of_end_m`, reaching **`64/120` hidden** (`dev 63`, negative overfit gap) and solving **`21/30` endpoint-change pairs**. On seed `11`, `30B C11` (`c8da90c44563`) reached **`67/120` hidden** (`dev 69`).
+- **震撼的同种子对照（Seed 47：`4B B47` vs. `30B B47`）**：在 `4B` 退步到 59/120（换终点 0/30）的同一个 Seed 47 上，`30B B47`（`0bc21e13e727`）自主组合了 `locate()`、`point()` 与 `right_of_end_m`，写出 `lateral = right_offset ± d * (1 - h)`，在隐藏集拿到 **64/120**（开发集 63，**零过拟合**）并一举攻克 **21/30 对换终点题**！同时 `30B C11`（`c8da90c44563`）在隐藏集拿到 **67/120**（追平手动校准的针孔几何标尺）。
 
-### 3. Protocol trade-offs, starting-paradigm sensitivity & 10-seed guide transfer (Exp 5.2–5.4)
+### 3. 协议权衡、起始范式与 10-Seed 跨尺度指南迁移（Exp 5.2–5.4）
+- **房间分层验证门控（`Arm D`）与聚合诊断（`Arm C_agg`）**（[exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv)、[exp5_paired_room_intervals.csv](experiment5/results/exp5_paired_room_intervals.csv)）：
+  - 在 `14B` 上，将开发集 12 间房按厨/厅/卧拆为“8 间搜索 + 4 间隐藏门控”的 **Arm D 拿下全场最高隐藏分（`60.6 ± 0.55`）**，显著超越 Arm A（`+0.83 pp [+0.16, +1.72]`），并把过拟合缺口砍半、跨种子方差压到 0.3；
+  - 但在 `30B` 上，过于严格的 40 题非退化门控反而拦住了大幅架构跳跃（`D: 59.4` 低于 `B: 61.4`）；而单错例反馈 `C` 虽然刷出最高开发分（62.0），却让隐藏集过拟合缺口飙至 `+7.00 pp`、方差高达 `SD = 4.34`。
+- **范式内精修（`floor_geometry` 起点）**：从 `floor_geometry`（开发 68 / 隐藏 63）出发，`14B` 在 A/B 两组拿下 **5/10 次隐藏胜出**（A 组均值 `63.8 ± 0.84`，最高 `A101` 达 **65/120**、换终点 11/30，过拟合缺口 **-0.17 pp**），与从 `v0` 出发 0/25 胜形成鲜明反差。
+- **10-Seed 跨尺度「30B 导师 → 4B 学生」迁移**（[exp5_mentor_transfer.csv](experiment5/results/exp5_mentor_transfer.csv)）：在 8 房间 `pilot` 与新采 16 房间 `noshortcut_v2` 合计 80 组配对实验中，`30B` 导师写出了 **19/20 条高质量物理规则**（如检查横向位移符号与朝向一致），但冻结的 `4B` 学生在单步校准中 **0/20** 能将其成功落地为净胜代码，4 组 10-seed 实验在留出集均为 0/10 净胜，清晰揭示了**“强导师理解 → 弱学生执行”的断层**。
 
-- **Validation gating vs. single-case diagnostics** ([exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv), [exp5_paired_room_intervals.csv](experiment5/results/exp5_paired_room_intervals.csv)): At `14B`, splitting `dev` into 8 search + 4 stratified gate rooms (`Arm D`) was the best arm (`60.6 ± 0.55`, significantly beating `A` by `+0.83 pp [+0.16, +1.72]`, cutting overfitting gap in half). At `30B`, strict non-degradation gating (`D: 59.4`) became overly conservative compared to full-dev inheritance (`B: 61.4`, `D - B = -1.67 pp [-3.00, -0.47]`), while error examples (`C`) maximized dev (`62.0`) but amplified overfitting (`+7.00 pp`) and variance (`SD = 4.34`).
-- **In-paradigm refinement (`floor_geometry` starter)**: Starting from uncalibrated `floor_geometry` (`dev 68`, `hidden 63`), `14B` achieved **5/10 held-out wins** across Arms A/B (`A: 63.8 ± 0.84`, peak `65/120` with `11/30` endpoint pairs, `overfit_gap = -0.17 pp`), whereas from `v0` it had `0/25` wins.
-- **10-seed cross-scale mentor-student transfer** ([exp5_mentor_transfer.csv](experiment5/results/exp5_mentor_transfer.csv)): Across 80 paired trials (`4B -> 4B` and `30B -> 4B` on 8-room `pilot` and new 16-room `noshortcut_v2`), the `30B` mentor produced **19/20 valid physics-grounded debugging rules**, yet the frozen `4B` student retained `0/20` on single-step calibration (`0/40` held-out pair wins across all four 10-seed groups), exposing a sharp mentor-student execution bottleneck.
+---
 
-## Where to look
+## 仓库目录与 Track A5 复现索引
 
-- [All 180 Study 3 attempts](experiment3/formal/runs), [frozen checkpoints](experiment3/formal/candidate_lock.json), and [per-program held-out decisions](experiment3/formal/hidden_results).
-- [Study 5 pre-registration](experiment5/prerun_lock.json), [all 1,740 Study 5 attempts](experiment5/runs), [Study 5 locked checkpoints](experiment5/candidate_lock.json), [double-chroot verifier receipt](experiment5/sealed_verifier.json), [sealed hidden decisions](experiment5/hidden_results), [16-room AI2-THOR `noshortcut_v2` features & splits](experiment5/dataset/noshortcut_v2), and [10-seed cross-scale mentor runs](experiment5/mentor_runs).
-- [Evaluation inputs and frozen splits](experiment3/dataset), including cached public visual readings for decision replay. The published splits were held out during the original search and are now available for inspection.
-- [Follow-up split](experiment4/dataset/pilot/split.json), [revised pilot runs](experiment4/runs_v2), [sealed pilot scores](experiment4/pilot_results_v2), and [both pilot versions’ costs](experiment4/budget.csv).
-- The original setup used AI2-THOR, `Qwen3-4B-Instruct-2507` for coding, `Qwen2.5-VL-7B-Instruct` and `CLIP` for visual readings, and two RTX 5090 cards. See the [inference environment](pilot/policyenv.freeze), [simulator environment](pilot/simenv.freeze), [frozen dataset hashes](experiment3/formal/dataset_lock.json), [visual model hashes](protocol/model.sha256), and [original run manifest with all model hashes](experiment3/formal/prerun_lock.json). Machine-specific model paths have been replaced by portable names in this release.
-- **Track A5 checklist summary**: sealed single-shot held-out evaluation ([score_sealed.py](experiment3/src/score_sealed.py), [isolation.py](experiment3/src/isolation.py), [execute.py](experiment3/src/execute.py)); equal-budget A/B/C comparison with separate wall-clock reporting ([cost.csv](experiment3/results/cost.csv)); dev-vs-held-out overfitting gap and 5-seed variance ([main.csv](experiment3/results/main.csv), [paired_seeds.csv](experiment3/results/paired_seeds.csv)); one-command table reproduction ([analyze_results.py](experiment3/src/analyze_results.py)) and live isolated trace replay ([replay_trace.py](experiment3/src/replay_trace.py)).
+- **实验三档案**：[全部 180 次尝试](experiment3/formal/runs) · [锁定检查点](experiment3/formal/candidate_lock.json) · [逐程序隐藏集结果](experiment3/formal/hidden_results) · [冻结输入与拆分](experiment3/dataset)
+- **实验四档案**：[先导房间划分](experiment4/dataset/pilot/split.json) · [v2 运行记录](experiment4/runs_v2) · [密封先导成绩](experiment4/pilot_results_v2) · [算力开销](experiment4/budget.csv)
+- **实验五档案**：[预注册哈希](experiment5/prerun_lock.json) · [全部 1,740 次尝试](experiment5/runs) · [锁定检查点](experiment5/candidate_lock.json) · [双层密封容器凭据](experiment5/sealed_verifier.json) · [隐藏集打分](experiment5/hidden_results) · [AI2-THOR 16 新房数据集](experiment5/dataset/noshortcut_v2) · [10-seed 导师迁移记录](experiment5/mentor_runs) · [双 RTX 5090 复跑手册](experiment5/RUNBOOK_2x5090.md)
+- **环境与权重哈希**：[推理环境](pilot/policyenv.freeze) · [仿真环境](pilot/simenv.freeze) · [数据集哈希](experiment3/formal/dataset_lock.json) · [视觉权重哈希](protocol/model.sha256) · [完整预运行清单](experiment3/formal/prerun_lock.json)（发布版已将机器本地权重路径统一替换为可移植模型名称）。
+- **Track A5 核查清单对应入口**：单次密封隔离评测（[score_sealed.py](experiment3/src/score_sealed.py)、[isolation.py](experiment3/src/isolation.py)、[execute.py](experiment3/src/execute.py)、[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)）；同预算对照与耗时单列（[cost.csv](experiment3/results/cost.csv)、[exp5_cost_and_compliance.csv](experiment5/results/exp5_cost_and_compliance.csv)）；过拟合缺口与跨种子方差（[main.csv](experiment3/results/main.csv)、[exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv)）；一键离线复现与实时轨迹回放（[analyze_results.py](experiment3/src/analyze_results.py)、[replay_trace.py](experiment3/src/replay_trace.py)、[analyze_exp5.py](experiment5/src/analyze_exp5.py)）。
