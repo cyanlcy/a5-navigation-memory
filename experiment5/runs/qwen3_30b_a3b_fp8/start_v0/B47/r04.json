@@ -1,0 +1,1907 @@
+{
+ "round": 4,
+ "arm": "B",
+ "start": "v0",
+ "model_tag": "qwen3_30b_a3b_fp8",
+ "model": "Qwen/Qwen3-30B-A3B-Instruct-2507-FP8",
+ "seed": 4704,
+ "gpu": "0,1",
+ "prompt": "Photograph direction at capture and target direction after walking can differ. Consider how recorded position changes the bearing. Write a complete executable Python robot controller to return to an object seen earlier.\nInputs for decide(observation, tools): observation['target'] is a category, ['views'] is two old camera poses in time order. Each has heading (degrees relative to final facing, +90 right, -90 left), pitch, right_of_end_m and forward_of_end_m (old camera relative to final position, metres), step. observation['movement'] is recorded actions. Target is hidden at endpoint; one left/right turn reveals it. Each problem is independent. Coordinate convention: if the old camera was x metres to the right of the endpoint, an object d metres ahead along a +90 old heading has final lateral coordinate x+d, or x-d for a -90 heading. Positive means turn right. The actual d is unknown. The starting method ignores x; consider a plausible estimate or visual evidence. You choose how and when to use it.\nThere are just TWO calls across all tools combined, including repeats. Choose only one or two readings to use. A returned None action gets zero. tools.match() gives two CLIP similarities (larger better). tools.identify() gives two old-frame visual identification logits; tools.direct() gives two RGB+motion turn logits ordered left,right. tools.locate() gives two estimated camera-to-target forward ranges in metres from RGB; 0 means not detected. tools.point() returns two entries (one per old image); each is [horizontal_fraction,vertical_fraction] at the estimated bottom of the object, or None when absent. Image top-left is (0,0). Only use tools explicitly listed below. The raw RGB values are available in observation['rgb'] as three 24x24 RGB arrays when the observation includes them. If supplied, observation['calibration'] gives the robot camera height over the floor in metres and vertical field of view in degrees. A positive pitch looks down. In the calibrated four-question layout, queried objects rest on the floor. All evidence comes from frozen readings on public RGB.\nReturn (frame_index:int 0 or 1, action:'left' or 'right', trace:small dict). Write plain Python functions only, no imports, type annotations, docstrings, printing, exception handling, variable attributes or dictionary methods. Standard sin,cos,tan,atan,atan2,radians,sqrt,abs,all,any,bool,dict,enumerate,float,int,len,list,max,min,range,round,sorted,sum,tuple,zip,str and arithmetic are available. Use square brackets to access fields. Optimize development accuracy, both members of a pair correct, then fewer calls. Respond with a short failure hypothesis and potential regression then ONE fenced python code block containing the entire program. Do not copy labels from examples into rules.\nAvailable tools: direct, identify, locate, match, point\nCommon example: [{\"observation\": {\"target\": \"garbage can\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.19941438734531403, 0.2411607950925827], \"identify\": [17.875, 23.375], \"direct\": [19.625, 19.125], \"locate\": [0.0, 4.5], \"point\": [null, [0.35, 0.68]]}, \"answer\": \"right\"}, {\"observation\": {\"target\": \"pillow\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.22206290066242218, 0.1982342004776001], \"identify\": [19.5, 22.5], \"direct\": [20.0, 19.375], \"locate\": [0.0, 2.5], \"point\": [null, [0.35, 0.48]]}, \"answer\": \"left\"}]\nStarting correct count: 55/120\nParent source:\ndef decide(observation, tools):\n    frame = 1\n    dist = tools.locate()[frame]\n    point = tools.point()[frame]\n    if dist == 0 or point is None:\n        return 0, \"right\", {}\n    h_frac, v_frac = point\n    right_of_end = observation[\"views\"][frame][\"right_of_end_m\"]\n    forward_of_end = observation[\"views\"][frame][\"forward_of_end_m\"]\n    heading = observation[\"views\"][frame][\"heading\"]\n    angle_rad = radians(heading)\n    # Project the object's position from the old camera frame into the robot's final frame\n    # Object relative to old camera: d meters ahead along heading\n    # Its lateral offset from the robot's final position is:\n    #   lateral = right_of_end + dist * sin(heading_rad)\n    # But note: if heading is +90, sin(90) = 1 → object is to the right of old camera, so add\n    # If heading is -90, sin(-90) = -1 → object is to the left of old camera, so subtract\n    lateral_offset = right_of_end + dist * sin(angle_rad)\n    # If lateral_offset > 0, object is to the right of robot's right side → turn right\n    # If lateral_offset < 0, object is to the left → turn left\n    if lateral_offset > 0:\n        return frame, \"right\", {}\n    else:\n        return frame, \"left\", {}\n\nPrevious scores and retention: [{\"round\": 1, \"correct\": 56, \"retained\": true}, {\"round\": 2, \"correct\": 60, \"retained\": true}, {\"round\": 3, \"correct\": 60, \"retained\": false}]",
+ "raw": "Failure hypothesis: The model may misestimate lateral offset by not accounting for the object's forward distance relative to the camera's heading direction, especially when the object is not directly ahead. The current approach assumes the object is at the same lateral position as the point detected, but the point could be from a different depth. Using only `locate` and `point` may be insufficient if the object is not clearly visible or the point is inaccurate. A better approach is to use `direct` to estimate turn direction from visual motion cues, which is more robust to depth ambiguity.\n\nRegression: The `locate` tool returns forward distance from camera to target, but the robot must infer lateral position relative to its final pose. The current method assumes the object is at the detected point, but the object might be farther or closer than assumed. Using `direct` (which returns turn logits) can directly inform turn direction without relying on geometric projection, which is more reliable when the object's depth is uncertain.\n\nRevised strategy: Use `direct` to get turn direction logits from the last view (frame 1), which directly measures the visual motion bias toward left or right. The frame with higher logits indicates the direction to turn. Since only two calls are allowed, use `direct` only on frame 1. This avoids geometric projection errors and leverages visual motion cues that are calibrated to the robot's perception.\n\n```python\ndef decide(observation, tools):\n    frame = 1\n    direct_logits = tools.direct()[frame]\n    if direct_logits[0] > direct_logits[1]:\n        return frame, \"left\", {}\n    else:\n        return frame, \"right\", {}\n```",
+ "source": "def decide(observation, tools):\n    frame = 1\n    direct_logits = tools.direct()[frame]\n    if direct_logits[0] > direct_logits[1]:\n        return frame, \"left\", {}\n    else:\n        return frame, \"right\", {}\n",
+ "hash": "818577951b5de9f52af2a561f12616dfc9d534a606330b93ebaf79dd9e1540d7",
+ "parent_hash": "9d64380f01c9965f2cd8b2b4c7f9e3250f959d91cc306a5e25e9d24d20bc396c",
+ "parent_round": 2,
+ "diff": "--- \n+++ \n@@ -1,24 +1,7 @@\n def decide(observation, tools):\n     frame = 1\n-    dist = tools.locate()[frame]\n-    point = tools.point()[frame]\n-    if dist == 0 or point is None:\n-        return 0, \"right\", {}\n-    h_frac, v_frac = point\n-    right_of_end = observation[\"views\"][frame][\"right_of_end_m\"]\n-    forward_of_end = observation[\"views\"][frame][\"forward_of_end_m\"]\n-    heading = observation[\"views\"][frame][\"heading\"]\n-    angle_rad = radians(heading)\n-    # Project the object's position from the old camera frame into the robot's final frame\n-    # Object relative to old camera: d meters ahead along heading\n-    # Its lateral offset from the robot's final position is:\n-    #   lateral = right_of_end + dist * sin(heading_rad)\n-    # But note: if heading is +90, sin(90) = 1 → object is to the right of old camera, so add\n-    # If heading is -90, sin(-90) = -1 → object is to the left of old camera, so subtract\n-    lateral_offset = right_of_end + dist * sin(angle_rad)\n-    # If lateral_offset > 0, object is to the right of robot's right side → turn right\n-    # If lateral_offset < 0, object is to the left → turn left\n-    if lateral_offset > 0:\n+    direct_logits = tools.direct()[frame]\n+    if direct_logits[0] > direct_logits[1]:\n+        return frame, \"left\", {}\n+    else:\n         return frame, \"right\", {}\n-    else:\n-        return frame, \"left\", {}\n",
+ "rank": [
+  0,
+  0,
+  -120
+ ],
+ "visible_rank": [
+  0,
+  0,
+  -120
+ ],
+ "gate_rank": null,
+ "input_tokens": 1728,
+ "output_tokens": 339,
+ "generation_seconds": 2.7256899080239236,
+ "device_map": {
+  "backend": "vllm",
+  "tp": "2"
+ },
+ "rows": [
+  {
+   "key": "03c91ee1bcfb9e071d",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003120880573987961,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "062c67a182d9176417",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00041055516339838505,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "074ce75998c718aff2",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003188769333064556,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "0c68d534e6f95a0679",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002869169693440199,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "10aaa99e19f38d37ea",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00040696910582482815,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "116c7e7e161d62790f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00036083790473639965,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "15c585fc79f3084c36",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003459169529378414,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1746c5f1bd38f86957",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00031254999339580536,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "191752d9429519352a",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002996858675032854,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1f5d13c72a5958bcb9",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00037900893948972225,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "24141606cab140935f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030643120408058167,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c80498a5e62e125f9",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003085089847445488,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c9896007661b29b53",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00031949509866535664,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e397f712266eeb28f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00031539308838546276,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e3dcc8e61f6bb7630",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003198131453245878,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e9363e9734ce44ec0",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029812310822308064,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "308454cd14fabfbac3",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002866620197892189,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "330081892500e65fcd",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003193230368196964,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "34c1378b601efa30d4",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029282388277351856,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3c888e7b9da4f9598b",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003776978701353073,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3f6cad27a3b10fa98c",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030143512412905693,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "436b91d25234c6b2c1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030357204377651215,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "45e0f01089be9fe665",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002943591680377722,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46bff1770335c58602",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00033276109024882317,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46dd4431529e1c4986",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003084999043494463,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "49009701bd937c84b6",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003127788659185171,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4ccfb27ae0aa10ae37",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003939091693609953,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4dc72c417397fb5a94",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003162010107189417,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4e591ea0f43f05f5f7",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003196808975189924,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "501543ca64a83c630c",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003130671102553606,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "54898a5323c571b5b8",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00038718990981578827,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "55eb52e5428fb003fc",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003500001039355993,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5cd0762095264a566a",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029724789783358574,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5f7ec8ac276247fd1f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003055259585380554,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5fd7c722f2ebbd008b",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002918541431427002,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6074da525c23caf9d2",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029111094772815704,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "610001d1105e2d40b1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0005526579916477203,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "66c3a7a896e31fc98f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00028674397617578506,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6a767374dbd55f8569",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003711688332259655,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6c5ce13da47198b9a7",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003975178115069866,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6dd85f06cd0eaf1a6f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002908678725361824,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6e8ef18f4dde6ba36c",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00041690212674438953,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7039b29864405ce7ee",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002918380778282881,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "70f9f3778d9d00b2d5",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002965570893138647,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75627ffd2e32decc91",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030111288651824,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75863e91edae4f2357",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.000293876975774765,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "77c0734fab679ebef1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00038815708830952644,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7887dc30089536d491",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002937060780823231,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7bb3ee2424b4a01b52",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00028796400874853134,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7cc07d2526899fd215",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002913838252425194,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "818d604bc141d80b02",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002956558018922806,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8378933114a8f4528b",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00028164987452328205,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "85d7d341be40b740ba",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003009249921888113,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "885ce641cab8138937",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002899749670177698,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "895653b9d17390fd5c",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003092109691351652,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ab9e869556ba88dd7",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002970381174236536,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8c0b78f353bc1cce92",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003019580617547035,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ec8716800fcc85c84",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00031277211382985115,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ed369574d1181a0da",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002940970007330179,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "904e2e43ac36ac24b6",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002941789571195841,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "91759234299aba7165",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.000290656927973032,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9314b16410a0f9ca82",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029169186018407345,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "96086aa5057f869046",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002998129930347204,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "982d9aef01d7d10713",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003407278563827276,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9850df202aef645496",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029075704514980316,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9911918f4b8b2648ae",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.000294653931632638,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2581e30a7f0dd148",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003105970099568367,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2aaff0a5fcede7e0",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003086559008806944,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9cab80c8ef03a58e76",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003030321095138788,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9d79d54de24e157c93",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002906159497797489,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "a104e3be7f82679ef2",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029730889946222305,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "a930df1f39591710f5",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029317918233573437,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "aa69b7a6ce6f7ac466",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002874559722840786,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "abe9f9c925aef25e13",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003334220964461565,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ac669b871650df0225",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00033797090873122215,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b026c7454cb2ad9bec",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002808759454637766,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b098ef9ddd277fe023",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002862541005015373,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b5aab8216f010707d1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030886102467775345,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b7eb67269b22b76060",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003068170044571161,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b7f5d9f780b5100b3c",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002941531129181385,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bd6152806f29764f3a",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030148308724164963,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bf3bc1a7c336437de6",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0004677979741245508,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c039f8751bb2166805",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003073390107601881,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c0ca4798d234ac0620",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030369311571121216,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c32909fa23ccaf3795",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00041500688530504704,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5445e2f357b7b1c16",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003947329241782427,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5985dcd91d7aff5e1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00028424407355487347,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5acd581cdc3cfbbf1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029166508466005325,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c982c36a0de3d5b30f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030462793074548244,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "cecc9fec89ae82d821",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002898750826716423,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d7817a45b3c4ed1f28",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002811409067362547,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d78cc25b566a12bd2f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030556716956198215,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d859057420b939ea29",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002954029478132725,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d882ecc6355beac3c1",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003003128804266453,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d97c16e6a6364f8111",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00036191800609230995,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d9959f4c06dc811431",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030972203239798546,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "db13966135c7684f73",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029727001674473286,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dc189a45e7082f5c74",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0028234061319381,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dde5a5b74070889185",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00028182798996567726,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ded25d4fe7664e2160",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0004021001514047384,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dfd0829e7208453caa",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00029508606530725956,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e10b15c7b940fc0978",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002875211648643017,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e1f16928e5a81da0d7",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00039876089431345463,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e3f8d26f9b4b16c93b",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002935000229626894,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e4b3beffa3ab6132c7",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003014469984918833,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e74b81f87de1ffb9a4",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002838911022990942,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e92122f9e347da9aba",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.000395763898268342,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "eb8909a31f3f9ae16e",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00028299703262746334,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ee0979d30dd01bf824",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00031254207715392113,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "efb3f7fc7b1c9d0b4a",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003542162012308836,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f1657a831c87b6ff3c",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00036517903208732605,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f46ef1cf9750bb3939",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030185910873115063,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f4e639bb4749ca4af3",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003302241675555706,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5e144a71cbc679b94",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00030596600845456123,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5ea785488d7381116",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00037020700983703136,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f73ddf5011893d7a42",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0002848510630428791,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb072b4c6bbeeec0df",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003125709481537342,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb2675f02f73600b86",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0003098000306636095,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb570bef0a4972422e",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.00031286198645830154,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ff84f7120fb227d05f",
+   "frame": null,
+   "action": null,
+   "error": "TypeError: 'float' object is not subscriptable",
+   "calls": [
+    "direct"
+   ],
+   "attempts": [
+    "direct"
+   ],
+   "seconds": 0.0004092541057616472,
+   "isolated": true,
+   "ok": false
+  }
+ ],
+ "diagnostic": {
+  "fixed": {
+   "count": 0,
+   "example": null
+  },
+  "new_error": {
+   "count": 60,
+   "example": {
+    "target": "coffee machine",
+    "views": [
+     {
+      "step": 2,
+      "heading": 90,
+      "pitch": 45,
+      "right_of_end_m": -1.75,
+      "forward_of_end_m": 0.0
+     },
+     {
+      "step": 7,
+      "heading": -90,
+      "pitch": 45,
+      "right_of_end_m": -1.5,
+      "forward_of_end_m": 0.0
+     }
+    ],
+    "visual_readings": {
+     "direct": [
+      19.375,
+      19.0
+     ]
+    },
+    "answer": null,
+    "correct": "right",
+    "trace": null,
+    "error": "TypeError: 'float' object is not subscriptable"
+   }
+  },
+  "still_wrong": {
+   "count": 60,
+   "example": {
+    "target": "garbage can",
+    "views": [
+     {
+      "step": 2,
+      "heading": -90,
+      "pitch": 45,
+      "right_of_end_m": 2.5,
+      "forward_of_end_m": 0.0
+     },
+     {
+      "step": 9,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 1.75,
+      "forward_of_end_m": 0.0
+     }
+    ],
+    "visual_readings": {
+     "direct": [
+      19.875,
+      18.5
+     ]
+    },
+    "answer": null,
+    "correct": "left",
+    "trace": null,
+    "error": "TypeError: 'float' object is not subscriptable"
+   }
+  }
+ },
+ "accepted": false
+}

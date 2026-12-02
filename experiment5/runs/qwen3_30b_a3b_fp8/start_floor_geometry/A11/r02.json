@@ -1,0 +1,2432 @@
+{
+ "round": 2,
+ "arm": "A",
+ "start": "floor_geometry",
+ "model_tag": "qwen3_30b_a3b_fp8",
+ "model": "Qwen/Qwen3-30B-A3B-Instruct-2507-FP8",
+ "seed": 1102,
+ "gpu": "0,1",
+ "prompt": "Photograph direction at capture and target direction after walking can differ. Consider how recorded position changes the bearing. Write a complete executable Python robot controller to return to an object seen earlier.\nInputs for decide(observation, tools): observation['target'] is a category, ['views'] is two old camera poses in time order. Each has heading (degrees relative to final facing, +90 right, -90 left), pitch, right_of_end_m and forward_of_end_m (old camera relative to final position, metres), step. observation['movement'] is recorded actions. Target is hidden at endpoint; one left/right turn reveals it. Each problem is independent. Coordinate convention: if the old camera was x metres to the right of the endpoint, an object d metres ahead along a +90 old heading has final lateral coordinate x+d, or x-d for a -90 heading. Positive means turn right. The actual d is unknown. The starting method ignores x; consider a plausible estimate or visual evidence. You choose how and when to use it.\nThere are just TWO calls across all tools combined, including repeats. Choose only one or two readings to use. A returned None action gets zero. tools.match() gives two CLIP similarities (larger better). tools.identify() gives two old-frame visual identification logits; tools.direct() gives two RGB+motion turn logits ordered left,right. tools.locate() gives two estimated camera-to-target forward ranges in metres from RGB; 0 means not detected. tools.point() returns two entries (one per old image); each is [horizontal_fraction,vertical_fraction] at the estimated bottom of the object, or None when absent. Image top-left is (0,0). Only use tools explicitly listed below. The raw RGB values are available in observation['rgb'] as three 24x24 RGB arrays when the observation includes them. If supplied, observation['calibration'] gives the robot camera height over the floor in metres and vertical field of view in degrees. A positive pitch looks down. In the calibrated four-question layout, queried objects rest on the floor. All evidence comes from frozen readings on public RGB.\nReturn (frame_index:int 0 or 1, action:'left' or 'right', trace:small dict). Write plain Python functions only, no imports, type annotations, docstrings, printing, exception handling, variable attributes or dictionary methods. Standard sin,cos,tan,atan,atan2,radians,sqrt,abs,all,any,bool,dict,enumerate,float,int,len,list,max,min,range,round,sorted,sum,tuple,zip,str and arithmetic are available. Use square brackets to access fields. Optimize development accuracy, both members of a pair correct, then fewer calls. Respond with a short failure hypothesis and potential regression then ONE fenced python code block containing the entire program. Do not copy labels from examples into rules.\nAvailable tools: direct, identify, locate, match, point\nCommon example: [{\"observation\": {\"target\": \"garbage can\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.19941438734531403, 0.2411607950925827], \"identify\": [17.875, 23.375], \"direct\": [19.625, 19.125], \"locate\": [0.0, 4.5], \"point\": [null, [0.35, 0.68]]}, \"answer\": \"right\"}, {\"observation\": {\"target\": \"pillow\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.22206290066242218, 0.1982342004776001], \"identify\": [19.5, 22.5], \"direct\": [20.0, 19.375], \"locate\": [0.0, 2.5], \"point\": [null, [0.35, 0.48]]}, \"answer\": \"left\"}]\nStarting correct count: 68/120\nParent source:\ndef decide(observation, tools):\n    points = tools.point()\n    index = 1 if points[0] is None else 0\n    view = observation[\"views\"][index]\n    if points[index] is None:\n        score = tools.identify()\n        index = int(score[1] > score[0])\n        view = observation[\"views\"][index]\n        distance = 1.5\n    else:\n        vertical = points[index][1]\n        calibration = observation[\"calibration\"]\n        ray = atan((2 * vertical - 1) * tan(radians(calibration[\"vertical_fov_deg\"] / 2)))\n        angle = radians(view[\"pitch\"]) + ray\n        distance = calibration[\"height_m\"] / tan(angle) if angle > 0.02 else 12\n    x = view[\"right_of_end_m\"] + distance * (1 if view[\"heading\"] > 0 else -1)\n    return index, \"right\" if x > 0 else \"left\", {\"distance\": distance}\n",
+ "raw": "Failure hypothesis: The initial point-based distance estimation may be unreliable due to inconsistent point detection, especially when the object is not clearly visible. Using only one tool call (point) risks failure if the point is missing or misaligned. Relying solely on identify scores without geometric reasoning leads to incorrect direction selection when the object is not clearly detected in one frame. The current approach doesn't account for the full bearing shift caused by camera pose differences and assumes a fixed distance estimate.\n\nPotential regression: Using point only when available may fail if the point is not detected in either frame, leading to a fallback to identify which ignores spatial geometry. Also, assuming a fixed 1.5m distance is arbitrary and may not reflect actual object depth.\n\nOptimization: Use locate to get forward range from RGB, which directly estimates distance. Use point to refine lateral position if available. Since only two tool calls are allowed, use locate and point together — locate gives distance, point gives lateral offset. Then compute final lateral position relative to endpoint using heading and right_of_end_m. Choose the frame with detectable target and use geometric bearing.\n\nFinal strategy: Use locate to get forward range from the frame where target is detected. Use point to get vertical position to estimate lateral bias. Compute final lateral coordinate and decide turn direction.\n\n```python\ndef decide(observation, tools):\n    views = observation[\"views\"]\n    locate_results = tools.locate()\n    point_results = tools.point()\n    \n    # Choose the frame with detected target\n    index = 1 if locate_results[1] > 0.0 else 0\n    if locate_results[index] == 0.0:\n        # If neither detected, use identify to choose based on confidence\n        identify_scores = tools.identify()\n        index = 1 if identify_scores[1] > identify_scores[0] else 0\n    \n    view = views[index]\n    distance = locate_results[index]\n    if distance == 0.0:\n        # Fallback: assume a plausible distance based on typical scene scale\n        distance = 2.0\n    \n    # Use point to estimate lateral offset if available\n    point = point_results[index]\n    if point is not None:\n        vertical = point[1]\n        calibration = observation[\"calibration\"]\n        fov_rad = radians(calibration[\"vertical_fov_deg\"])\n        ray = atan((2 * vertical - 1) * tan(fov_rad / 2))\n        angle = radians(view[\"pitch\"]) + ray\n        if angle > 0.02:\n            adjusted_distance = calibration[\"height_m\"] / tan(angle)\n            # Adjust distance based on vertical estimate\n            distance = (distance + adjusted_distance) / 2\n    \n    # Compute final lateral coordinate\n    # heading: +90 is right, -90 is left\n    # right_of_end_m is the offset of the old camera from the endpoint\n    # object is at distance ahead along the old heading\n    lateral_shift = distance * (1 if view[\"heading\"] > 0 else -1)\n    final_lateral = view[\"right_of_end_m\"] + lateral_shift\n    \n    return index, \"right\" if final_lateral > 0 else \"left\", {\"distance\": distance}\n```",
+ "source": "def decide(observation, tools):\n    views = observation[\"views\"]\n    locate_results = tools.locate()\n    point_results = tools.point()\n    \n    # Choose the frame with detected target\n    index = 1 if locate_results[1] > 0.0 else 0\n    if locate_results[index] == 0.0:\n        # If neither detected, use identify to choose based on confidence\n        identify_scores = tools.identify()\n        index = 1 if identify_scores[1] > identify_scores[0] else 0\n    \n    view = views[index]\n    distance = locate_results[index]\n    if distance == 0.0:\n        # Fallback: assume a plausible distance based on typical scene scale\n        distance = 2.0\n    \n    # Use point to estimate lateral offset if available\n    point = point_results[index]\n    if point is not None:\n        vertical = point[1]\n        calibration = observation[\"calibration\"]\n        fov_rad = radians(calibration[\"vertical_fov_deg\"])\n        ray = atan((2 * vertical - 1) * tan(fov_rad / 2))\n        angle = radians(view[\"pitch\"]) + ray\n        if angle > 0.02:\n            adjusted_distance = calibration[\"height_m\"] / tan(angle)\n            # Adjust distance based on vertical estimate\n            distance = (distance + adjusted_distance) / 2\n    \n    # Compute final lateral coordinate\n    # heading: +90 is right, -90 is left\n    # right_of_end_m is the offset of the old camera from the endpoint\n    # object is at distance ahead along the old heading\n    lateral_shift = distance * (1 if view[\"heading\"] > 0 else -1)\n    final_lateral = view[\"right_of_end_m\"] + lateral_shift\n    \n    return index, \"right\" if final_lateral > 0 else \"left\", {\"distance\": distance}\n",
+ "hash": "18b4ddec3745784c0d825e9c8b15c4a29b1e9b103c2d88c19cc93fe941cb4486",
+ "parent_hash": "2885aab9c7b482955874997ffab9fbe3533e537846b35390be6b0d67b8e0fa9d",
+ "parent_round": 0,
+ "diff": "--- \n+++ \n@@ -1,17 +1,39 @@\n def decide(observation, tools):\n-    points = tools.point()\n-    index = 1 if points[0] is None else 0\n-    view = observation[\"views\"][index]\n-    if points[index] is None:\n-        score = tools.identify()\n-        index = int(score[1] > score[0])\n-        view = observation[\"views\"][index]\n-        distance = 1.5\n-    else:\n-        vertical = points[index][1]\n+    views = observation[\"views\"]\n+    locate_results = tools.locate()\n+    point_results = tools.point()\n+    \n+    # Choose the frame with detected target\n+    index = 1 if locate_results[1] > 0.0 else 0\n+    if locate_results[index] == 0.0:\n+        # If neither detected, use identify to choose based on confidence\n+        identify_scores = tools.identify()\n+        index = 1 if identify_scores[1] > identify_scores[0] else 0\n+    \n+    view = views[index]\n+    distance = locate_results[index]\n+    if distance == 0.0:\n+        # Fallback: assume a plausible distance based on typical scene scale\n+        distance = 2.0\n+    \n+    # Use point to estimate lateral offset if available\n+    point = point_results[index]\n+    if point is not None:\n+        vertical = point[1]\n         calibration = observation[\"calibration\"]\n-        ray = atan((2 * vertical - 1) * tan(radians(calibration[\"vertical_fov_deg\"] / 2)))\n+        fov_rad = radians(calibration[\"vertical_fov_deg\"])\n+        ray = atan((2 * vertical - 1) * tan(fov_rad / 2))\n         angle = radians(view[\"pitch\"]) + ray\n-        distance = calibration[\"height_m\"] / tan(angle) if angle > 0.02 else 12\n-    x = view[\"right_of_end_m\"] + distance * (1 if view[\"heading\"] > 0 else -1)\n-    return index, \"right\" if x > 0 else \"left\", {\"distance\": distance}\n+        if angle > 0.02:\n+            adjusted_distance = calibration[\"height_m\"] / tan(angle)\n+            # Adjust distance based on vertical estimate\n+            distance = (distance + adjusted_distance) / 2\n+    \n+    # Compute final lateral coordinate\n+    # heading: +90 is right, -90 is left\n+    # right_of_end_m is the offset of the old camera from the endpoint\n+    # object is at distance ahead along the old heading\n+    lateral_shift = distance * (1 if view[\"heading\"] > 0 else -1)\n+    final_lateral = view[\"right_of_end_m\"] + lateral_shift\n+    \n+    return index, \"right\" if final_lateral > 0 else \"left\", {\"distance\": distance}\n",
+ "rank": [
+  57,
+  6,
+  -240
+ ],
+ "visible_rank": [
+  57,
+  6,
+  -240
+ ],
+ "gate_rank": null,
+ "input_tokens": 1563,
+ "output_tokens": 666,
+ "generation_seconds": 5.348591338843107,
+ "device_map": {
+  "backend": "vllm",
+  "tp": "2"
+ },
+ "rows": [
+  {
+   "key": "03c91ee1bcfb9e071d",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.072006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008491137996315956,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "062c67a182d9176417",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.172106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011944591533392668,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "074ce75998c718aff2",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0010946518741548061,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "0c68d534e6f95a0679",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007930609863251448,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "10aaa99e19f38d37ea",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000854474026709795,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "116c7e7e161d62790f",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011225731577724218,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "15c585fc79f3084c36",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.7044107328651297
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008326489478349686,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "1746c5f1bd38f86957",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.9769938782686747
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007705460302531719,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "191752d9429519352a",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.172106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008686820510774851,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1f5d13c72a5958bcb9",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.0611668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008192430250346661,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "24141606cab140935f",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008609609212726355,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c80498a5e62e125f9",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 2.5921991999027316
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000823398120701313,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c9896007661b29b53",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.1968408786796676
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008229599334299564,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "2e397f712266eeb28f",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008552558720111847,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e3dcc8e61f6bb7630",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.534004529102277
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008192199748009443,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e9363e9734ce44ec0",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.220758681362847
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0017357158940285444,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "308454cd14fabfbac3",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.8486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008230831008404493,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "330081892500e65fcd",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 2.1968408786796676
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007927319966256618,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "34c1378b601efa30d4",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.1968408786796676
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0012154001742601395,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "3c888e7b9da4f9598b",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.8486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007982151582837105,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3f6cad27a3b10fa98c",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.572006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007915101014077663,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "436b91d25234c6b2c1",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.3111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007715250831097364,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "45e0f01089be9fe665",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007884278893470764,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46bff1770335c58602",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.072006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008241559844464064,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "46dd4431529e1c4986",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.6209987409082456
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011057320516556501,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "49009701bd937c84b6",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008073488716036081,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "4ccfb27ae0aa10ae37",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007767090573906898,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "4dc72c417397fb5a94",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.672106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.00081399898044765,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4e591ea0f43f05f5f7",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.3111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007472780998796225,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "501543ca64a83c630c",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.3479663576468566
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008293569553643465,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "54898a5323c571b5b8",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.8332021046608475
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000842588022351265,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "55eb52e5428fb003fc",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.8111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008201950695365667,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5cd0762095264a566a",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.572006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008528328035026789,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "5f7ec8ac276247fd1f",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.572006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0033725539688020945,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5fd7c722f2ebbd008b",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.0921991999027316
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008352270815521479,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "6074da525c23caf9d2",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.5921991999027316
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011841289233416319,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "610001d1105e2d40b1",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.8111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011788848787546158,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "66c3a7a896e31fc98f",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 1.8486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008495990186929703,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6a767374dbd55f8569",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0012149130925536156,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6c5ce13da47198b9a7",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.3486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0012188029941171408,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6dd85f06cd0eaf1a6f",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.8332021046608475
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0012140879407525063,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "6e8ef18f4dde6ba36c",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 0.622106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011640188749879599,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "7039b29864405ce7ee",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.891710097008019
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000804416136816144,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "70f9f3778d9d00b2d5",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.2168302219822302
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011795652098953724,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75627ffd2e32decc91",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.6051192174671423
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.001199978869408369,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75863e91edae4f2357",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007987779099494219,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "77c0734fab679ebef1",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.1209987409082456
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.001124184811487794,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7887dc30089536d491",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.010083728082961
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007705849129706621,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "7bb3ee2424b4a01b52",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.0921991999027316
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000785325188189745,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "7cc07d2526899fd215",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 2.489297083932888
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007741369772702456,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "818d604bc141d80b02",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0010876250453293324,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "8378933114a8f4528b",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0007817691657692194,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "85d7d341be40b740ba",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 2.220758681362847
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008319099433720112,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "885ce641cab8138937",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.172106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007694000378251076,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "895653b9d17390fd5c",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011223740875720978,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "8ab9e869556ba88dd7",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.0986016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.001224050996825099,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8c0b78f353bc1cce92",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008110729977488518,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "8ec8716800fcc85c84",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 3.0618004532520757
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007996640633791685,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "8ed369574d1181a0da",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.6209987409082456
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007801430765539408,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "904e2e43ac36ac24b6",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.672106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008023399859666824,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "91759234299aba7165",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 0.7986016953193362
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007930891588330269,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "9314b16410a0f9ca82",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.298601695319336
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007561671081930399,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "96086aa5057f869046",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.010083728082961
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007692489307373762,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "982d9aef01d7d10713",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.072006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008506439626216888,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "9850df202aef645496",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.072006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008275669533759356,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "9911918f4b8b2648ae",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.3486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008123000152409077,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "9b2581e30a7f0dd148",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008431740570813417,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2aaff0a5fcede7e0",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.704707397244525
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007837070152163506,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9cab80c8ef03a58e76",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.3486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007940330542623997,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "9d79d54de24e157c93",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007825579959899187,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "a104e3be7f82679ef2",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.172106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008118101395666599,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "a930df1f39591710f5",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 1.8486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000774382846429944,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "aa69b7a6ce6f7ac466",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.3111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007765749469399452,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "abe9f9c925aef25e13",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.7668302219822305
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008314910810440779,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ac669b871650df0225",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.989297083932888
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008381009101867676,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "b026c7454cb2ad9bec",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.5921991999027316
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008200798183679581,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b098ef9ddd277fe023",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.4547073972445252
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008381879888474941,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b5aab8216f010707d1",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.3486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000817340798676014,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "b7eb67269b22b76060",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 3.0618004532520757
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0012129771057516336,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "b7f5d9f780b5100b3c",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.1421991999027317
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011560621205717325,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bd6152806f29764f3a",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.7668302219822305
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007715178653597832,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bf3bc1a7c336437de6",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.0220066778948507
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007618649397045374,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c039f8751bb2166805",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.172106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007818159647285938,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "c0ca4798d234ac0620",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007705059833824635,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c32909fa23ccaf3795",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.072006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007716650143265724,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "c5445e2f357b7b1c16",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 2.3111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007843100465834141,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "c5985dcd91d7aff5e1",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 1.3486016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007702920120209455,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "c5acd581cdc3cfbbf1",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007702810689806938,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "c982c36a0de3d5b30f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0007515270262956619,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "cecc9fec89ae82d821",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000834273174405098,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "d7817a45b3c4ed1f28",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.8332021046608475
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008537210524082184,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "d78cc25b566a12bd2f",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.072006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008085828740149736,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "d859057420b939ea29",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.720758681362847
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000811391044408083,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d882ecc6355beac3c1",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.7262422981964223
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008315779268741608,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d97c16e6a6364f8111",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.572006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008049500174820423,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d9959f4c06dc811431",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.9840045291022768
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008350110147148371,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "db13966135c7684f73",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.822006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008388310670852661,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dc189a45e7082f5c74",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.7044107328651297
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008232651744037867,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "dde5a5b74070889185",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 0.7986016953193362
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008336908649653196,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ded25d4fe7664e2160",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.0220066778948507
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008400930091738701,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dfd0829e7208453caa",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 2.1468408786796678
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008242309559136629,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e10b15c7b940fc0978",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0008176949340850115,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e1f16928e5a81da0d7",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.715234403935254
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008095791563391685,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "e3f8d26f9b4b16c93b",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.489297083932888
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000819802051410079,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e4b3beffa3ab6132c7",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point",
+    "identify"
+   ],
+   "seconds": 0.0008080729749053717,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e74b81f87de1ffb9a4",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 2.0443273210559605
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008184979669749737,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e92122f9e347da9aba",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.7600837280829607
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008545210584998131,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "eb8909a31f3f9ae16e",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.672106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008229620289057493,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "ee0979d30dd01bf824",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 1.172106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008476728107780218,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "efb3f7fc7b1c9d0b4a",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.3551192174671423
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007973869796842337,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "f1657a831c87b6ff3c",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.704707397244525
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007981969974935055,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f46ef1cf9750bb3939",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.3111668317752683
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007917028851807117,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f4e639bb4749ca4af3",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 1.922106935852429
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0007968698628246784,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5e144a71cbc679b94",
+   "frame": 1,
+   "action": "right",
+   "trace": {
+    "distance": 1.5921991999027316
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000827280106022954,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5ea785488d7381116",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.0986016953193363
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008252179250121117,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "f73ddf5011893d7a42",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.572006677894851
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011390289291739464,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb072b4c6bbeeec0df",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 1.7600837280829607
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008403011597692966,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb2675f02f73600b86",
+   "frame": 1,
+   "action": "left",
+   "trace": {
+    "distance": 2.720758681362847
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.000799661036580801,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "fb570bef0a4972422e",
+   "frame": 0,
+   "action": "right",
+   "trace": {
+    "distance": 0.6707586813628472
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0011884430423378944,
+   "isolated": true,
+   "ok": true
+  },
+  {
+   "key": "ff84f7120fb227d05f",
+   "frame": 0,
+   "action": "left",
+   "trace": {
+    "distance": 2.5988752540037674
+   },
+   "calls": [
+    "locate",
+    "point"
+   ],
+   "attempts": [
+    "locate",
+    "point"
+   ],
+   "seconds": 0.0008413330651819706,
+   "isolated": true,
+   "ok": false
+  }
+ ],
+ "diagnostic": {
+  "fixed": {
+   "count": 26,
+   "example": {
+    "target": "coffee machine",
+    "views": [
+     {
+      "step": 2,
+      "heading": 90,
+      "pitch": 45,
+      "right_of_end_m": -1.75,
+      "forward_of_end_m": 0.0
+     },
+     {
+      "step": 7,
+      "heading": -90,
+      "pitch": 45,
+      "right_of_end_m": -1.5,
+      "forward_of_end_m": 0.0
+     }
+    ],
+    "visual_readings": {
+     "locate": [
+      3.5,
+      0.0
+     ],
+     "point": [
+      [
+       0.45,
+       0.75
+      ],
+      null
+     ]
+    },
+    "answer": "right",
+    "correct": "right",
+    "trace": {
+     "distance": 2.072006677894851
+    },
+    "error": null
+   }
+  },
+  "new_error": {
+   "count": 37,
+   "example": {
+    "target": "garbage can",
+    "views": [
+     {
+      "step": 2,
+      "heading": -90,
+      "pitch": 45,
+      "right_of_end_m": 2.25,
+      "forward_of_end_m": 0.0
+     },
+     {
+      "step": 8,
+      "heading": 90,
+      "pitch": 45,
+      "right_of_end_m": 1.75,
+      "forward_of_end_m": 0.0
+     }
+    ],
+    "visual_readings": {
+     "locate": [
+      1.5,
+      0.0
+     ],
+     "point": [
+      [
+       0.45,
+       0.37
+      ],
+      null
+     ]
+    },
+    "answer": "right",
+    "correct": "left",
+    "trace": {
+     "distance": 1.9769938782686747
+    },
+    "error": null
+   }
+  },
+  "still_wrong": {
+   "count": 26,
+   "example": {
+    "target": "garbage can",
+    "views": [
+     {
+      "step": 2,
+      "heading": -90,
+      "pitch": 45,
+      "right_of_end_m": 2.5,
+      "forward_of_end_m": 0.0
+     },
+     {
+      "step": 9,
+      "heading": 90,
+      "pitch": 30,
+      "right_of_end_m": 1.75,
+      "forward_of_end_m": 0.0
+     }
+    ],
+    "visual_readings": {
+     "locate": [
+      0.0,
+      0.0
+     ],
+     "point": [
+      null,
+      null
+     ]
+    },
+    "answer": null,
+    "correct": "left",
+    "trace": null,
+    "error": "ValueError: visual budget exceeded"
+   }
+  }
+ },
+ "accepted": false
+}
