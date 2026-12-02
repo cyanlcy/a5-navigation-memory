@@ -6,24 +6,28 @@
 
 现在问机器人一个看似简单、却暗藏空间几何陷阱的问题：**从你现在站的位置出发，该参考哪张老照片？该往左转还是往右转，才能重新看到那个物体？**
 
-我们把这个导航任务做成了一套**防作弊、双层物理隔离、隐藏考场只考一次**的评测基准，系统检验：**把代码模型放进“看反馈 → 改 Python 控制程序 → 在沙盒重考”的循环里，它到底能不能越改越好？**
+我们把这个导航任务做成了一套**防作弊、双层物理隔离、隐藏考场只考一次**的评测基准，从最轻量的“调选图权重（实验一）”一路推进到“选规则（实验二）→ 写 Python 代码（实验三）→ 写自然语言口诀迁移（实验四）→ 四档模型尺度与协议大扩展（实验五）”，系统检验：**把模型放进“看反馈 → 改策略/代码 → 在沙盒重考”的循环里，它到底能不能越改越好？**
 
 ---
 
 ### 核心结论速览
 
-1. **小模型（4B）表面越改越高，一进新房间全露馅（实验三）**：给 `Qwen3-4B` 一个最简单的 5 行起始程序 `v0.py`（开发集 55/120，隐藏新房间 61/120）和 12 次修改机会，三组在开发集上全部涨分，但在 14 个从未见过的隐藏新房间里，平均分全部不如原始 5 行代码（独立重写 **59.6**、迭代留优 **59.4**、额外看错题 **58.8**）。个体修补往往是“拆东墙补西墙”（如 `B47` 第 7 轮在同一房间救回微波炉、改坏凳子）。
-2. **迭代自我改进存在清晰的「模型规模相变」（实验五）**：在完全相同的提示词和 12 轮预算下，把同家族模型从 **`1.7B → 4B → 14B → 30B-A3B-FP8`** 一路放大后，**30B 首次出现统计显著的迭代优势**——迭代留优组（B）显著领先独立重写组（A）**+3.00 个百分点**（房间聚类 95% 区间 `[+1.48, +4.46]`），**4/5 个种子在隐藏新房间超越 `v0`**，并在同一个 Seed 47 上自主写出了结合位移与距离的几何公式，从 0/30 一举攻克 **21/30 对换终点题**！
-3. **验证门控与起始范式决定“稳不稳”（实验五）**：把开发集的 12 个房间分层拆成“8 间搜索 + 4 间隐藏门控”（Arm D），能显著稳住中尺度模型 `14B`（相比 A 提升 **+0.83 pp**，过拟合缺口减半）；而如果把起点换成未校准的针孔几何 `floor_geometry`（63/120），`14B` 能做到零过拟合精修（5/10 次超越起点，最高 65/120），说明中尺度模型更擅长**范式内精修**而非从零发现物理范式。
-4. **“大模型写口诀、小模型改代码”仍卡在执行瓶颈（实验四 & 五）**：扩展到 10 个随机种子、在原有 8 房间与 AI2-THOR 新采的 16 个无捷径房间（共 80 组配对迁移实验）上测试发现，哪怕 `30B` 导师写出了 **19/20 条高质量物理调试规则**，冻结的 `4B` 学生也几乎无法在单步校准中把一句自然语言口诀落地成有效代码改动（0/40 次隐藏集净胜）。
+1. **早期搜索（实验一 & 二）先划清了边界与捷径陷阱**：
+   - 在**实验一（原地转身选老照片）**中，迭代反馈组与独立尝试组在 28 个隐藏新房间打平（60.7% vs 61.3%），均未超过“固定左右各看一张”的结构性强基线（64.3%）。
+   - 在**实验二（真实走动后的 25 种决策规则搜索）**中，带反馈迭代在早期预算（第 3 轮）显著更快找到好规则（领先 **+5.67 个百分点**），但到第 12 轮两组收敛到同一水平（83.4 vs 83.6 / 120）；更关键的是，我们发现一条利用“双目标必在两侧”路线结构的固定规则 `E (clip/pair)` 零视觉调用就能拿 **88/120**——这直接催生了实验三的**反捷径四题设计**与**真实 Python 代码自改**。
+2. **小模型（4B）写代码表面越改越高，一进新房间全露馅（实验三）**：给 `Qwen3-4B` 一个最简单的 5 行起始程序 `v0.py`（开发集 55/120，隐藏新房间 61/120）和 12 次修改机会，三组在开发集上全部涨分，但在 14 个从未见过的隐藏新房间里，平均分全部不如原始 5 行代码（独立重写 **59.6**、迭代留优 **59.4**、额外看错题 **58.8**）。个体修补往往是“拆东墙补西墙”（如 `B47` 第 7 轮在同一房间救回微波炉、改坏凳子）。
+3. **迭代自我改进存在清晰的「模型规模相变」（实验五）**：在完全相同的提示词和 12 轮预算下，把同家族模型从 **`1.7B → 4B → 14B → 30B-A3B-FP8`** 一路放大后，**30B 首次出现统计显著的迭代优势**——迭代留优组（B）显著领先独立重写组（A）**+3.00 个百分点**（房间聚类 95% 区间 `[+1.48, +4.46]`），**4/5 个种子在隐藏新房间超越 `v0`**，并在同一个 Seed 47 上自主写出了结合位移与距离的几何公式，从 0/30 一举攻克 **21/30 对换终点题**！
+4. **验证门控、起始范式与跨尺度迁移边界（实验四 & 五）**：把开发集的 12 个房间分层拆成“8 间搜索 + 4 间隐藏门控”（Arm D），能显著稳住中尺度模型 `14B`（相比 A 提升 **+0.83 pp**，过拟合缺口减半）；从针孔几何 `floor_geometry`（63/120）出发时，`14B` 能做到零过拟合精修（5/10 次超越起点，最高 65/120）。但在扩展到 10 种子、80 组配对试验的“大模型写口诀 → 4B 学生改代码”迁移中，哪怕 `30B` 导师写出了 **19/20 条高质量物理规则**，冻结的 `4B` 学生也几乎无法落地成有效代码改动（0/40 次留出集净胜）。
 
 ---
 
-## 一键离线复现全部表格与回放轨迹（无需 GPU / 无需下载模型）
+## 一键离线复现全部五个实验（无需 GPU / 无需下载模型）
 
-在仓库根目录用 Python 3.9+ 运行以下 5 条命令（全部只依赖 Python 标准库与仓库内已保存的公开缓存与锁定记录）：
+在仓库根目录用 Python 3.9+ 运行以下 7 条命令（全部只依赖 Python 标准库与仓库内已保存的公开缓存与锁定记录）：
 
 ```sh
+python3 experiment1/audit.py                 # 校验实验一构题覆盖、选图重放、隐藏分与换图因果诊断
+python3 experiment2/audit.py                 # 校验实验二 25 规则全量重放、预算曲线(1/3/6/12)与 88/120 捷径
 python3 experiment3/src/analyze_results.py   # 复现实验三主表、跨种子方差、单次成功成本与哈希校验
 python3 experiment3/src/replay_trace.py      # 一键回放 B47 失败链路，并在隔离沙盒中实时重跑验证
 python3 experiment4/audit.py                 # 校验实验四图像哈希、房间划分与迁移曲线
@@ -32,21 +36,78 @@ python3 experiment5/src/analyze_exp5.py      # 复现实验五 4 模型尺度、
 ```
 
 - 运行 `python3 experiment3/src/replay_trace.py --list` 可列出实验三全部 15 条运行链；加 `--run B11` 可查看任意一条链的代码 diff 与逐题得失；加 `--verify-all` 会在隔离的 `python3 -I -S execute.py` 子进程中实时全量重跑 120 道隐藏题并校验逐题一致。
-- 所有离线计算生成的结果表位于 [experiment3/results/](experiment3/results)、[experiment4/](experiment4) 与 [experiment5/results/](experiment5/results)。重新采样新代码需要对应模型权重与 Linux GPU 环境。
+- 所有离线计算生成的结果表分别位于 [experiment1/results/](experiment1/results)、[experiment2/results/](experiment2/results)、[experiment3/results/](experiment3/results)、[experiment4/](experiment4) 与 [experiment5/results/](experiment5/results)（[earlier-studies/](earlier-studies) 保留了实验一、二的汇总 CSV 兼容副本）。重新采样新策略或代码需要对应模型权重与 Linux GPU 环境。
 
 ---
 
 ## 五个递进研究阶段一览
 
-| 研究阶段 | AI 被允许修改什么？ | 核心发现了什么？ | 数据入口 |
-| --- | --- | --- | --- |
-| **1. 选老照片规则** | 在 24 组权重中挑选“如何挑两张旧照”的规则 | 独立尝试在 unseen 房间平均 61.3%，带反馈迭代为 60.7% | [photo-selection.csv](earlier-studies/photo-selection.csv) |
-| **2. 选决策规则** | 在 25 种人工写好的照片+运动规则中搜索 | 预算从 6 轮扩到 12 轮对两组均有帮助，最终接近（69.67% vs 69.50%） | [rule-search.csv](earlier-studies/rule-search.csv) |
-| **3. 写控制程序（主基准）** | 用 `Qwen3-4B` 直接改写 Python 控制器 `decide(observation, tools)` | 三组在开发集均涨分，但在 14 个隐藏新房间**均未超越 5 行起点 `v0`（61/120）** | [main.csv](experiment3/results/main.csv) |
-| **4. 写自然语言调试口诀** | 扔掉旧代码，只把学到的 ≤35 词“避坑指南”带给全新起点程序 | 3 个种子仅 1 个有效（seed 47 使 `direct` 从 2/6 对涨到 3/6 对），未达 2 种子扩展门槛 | [transfer_curve.csv](experiment4/transfer_curve.csv) |
-| **5. 规模、协议与跨尺度大扩展** | 扩大到 `1.7B / 4B / 14B / 30B-A3B-FP8` 四尺度 + 聚合诊断 `C_agg` / 房间门控 `D` + 几何起点 + 新采 16 无捷径房间 10-seed `30B→4B` 迁移 | **30B 出现显著迭代相变**（`B - A = +3.00 pp`，4/5 种子胜过 `v0`，同种子 `B47` 攻克 21/30 换终点对）；房间门控稳住 `14B`；`30B→4B` 指南迁移仍受限于小模型执行力 | [exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv) |
+| 研究阶段 | AI 被允许修改什么？ | 核心发现了什么？ | 为什么推进到下一阶段？ | 数据入口 |
+| --- | --- | --- | --- | --- |
+| **1. 选老照片规则** | 在 24 组权重中挑选“如何挑两张旧照”的公式 | 隐藏 28 房：独立组 **61.3%**，迭代组 **60.7%**，均未超过固定左右各一张（**64.3%**） | 原地转身没有空间位移，固定左右图过强 | [summary.csv](experiment1/results/summary.csv) |
+| **2. 选决策规则** | 在 25 种人工写好的“选图+运动转向”规则中搜索 | 第 3 轮迭代显著领先 **+5.67 pp**，但第 12 轮两组收敛（**69.50%** vs **69.67%**） | 发现利用双目标必在两侧的 `88/120` 路线捷径；且仍只是选预设字母 | [budget_curve.csv](experiment2/results/budget_curve.csv) |
+| **3. 写控制程序（主基准）** | 用 `Qwen3-4B` 直接改写 Python 控制器 `decide(observation, tools)` | 三组在开发集均涨分，但在 14 个隐藏新房间**均未超越 5 行起点 `v0`（61/120）** | 4B 改代码过拟合开发集，想检验“只迁移一句避坑口诀”能否泛化 | [main.csv](experiment3/results/main.csv) |
+| **4. 写自然语言调试口诀** | 扔掉旧代码，只把学到的 ≤35 词“避坑指南”带给全新起点程序 | 3 种子仅 1 个有效（seed 47 使 `direct` 从 2/6 对涨到 3/6 对），未达扩展门槛 | 必须追问：是 4B 模型太小、协议太短视，还是任务本身无解？ | [transfer_curve.csv](experiment4/transfer_curve.csv) |
+| **5. 规模、协议与跨尺度大扩展** | 扩大到 `1.7B / 4B / 14B / 30B-A3B-FP8` 四尺度 + 聚合诊断 `C_agg` / 房间门控 `D` + 几何起点 + 新采 16 无捷径房间 10-seed `30B→4B` 迁移 | **30B 出现显著迭代相变**（`B - A = +3.00 pp`，4/5 种子胜过 `v0`，同种子 `B47` 攻克 21/30 换终点对）；房间门控稳住 `14B`；`30B→4B` 口诀迁移仍受限于小模型执行力 | 完整闭环回答 Track A5 核心问题 | [exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv) |
 
 *(注：不同研究阶段之间的任务定义与计分规则逐步升级，请**在同一研究阶段内部**做方法对照。)*
+
+---
+
+## 实验一详解：在 24 种「挑老照片权重」里搜索，能打过固定左右看吗？
+
+这是项目的第一站：机器人站在原地先左右环顾、再上下抬头，最后面向前方看不见目标，必须从过去拍过的照片里挑出 **2 张老照片** 交给冻结视觉模型，判断该向左还是向右转 90° 才能重新看到目标。
+
+- **实验设置**（详见 [experiment1/protocol.md](experiment1/protocol.md)）：
+  - 冻结的 `Qwen2.5-VL-7B-Instruct` 在隔离进程中分饰两角——**导航员**（只看 2 张选中老照片 + 当前图猜左右）和**优化器**（每次从 [reacquisition_methods.py](experiment1/src/reacquisition_methods.py) 定义的 24 组五维权重中挑 1 组：图文相关性、朝向覆盖、两图视觉差异、平视偏好、时间新近度）。
+  - 构题覆盖与物理验证：开发集 18 间候选房成功构题 **16 间（32 题）**，隐藏集 30 间候选房成功构题 **28 间（56 题）**；全部 176 次模拟器实际 90° 转向检查 **100% 通过**（[physical_turns.csv](experiment1/dataset/hidden/physical_turns.csv)）。
+  - 公平对照：3 个配对种子（`11, 29, 47`），每种子 6 次提案。**D 组（独立搜索）** 每次只看相同的先导摘要；**E 组（迭代搜索）** 额外看到历史成绩与每版至多 2 条错例。
+
+### 隐藏新房间（28 房 / 56 题）主结果
+
+| 条件 / 方法 | 选中配方 | 开发集 / 32 | 隐藏集 / 56 | 隐藏准确率 | 双题全对房间 / 28 |
+| --- | :---: | ---: | ---: | ---: | ---: |
+| 基线：`current`（只看当前图） | `current` | 17 | 28 | 50.0% | 4 |
+| 基线：`recent`（最近两张） | `recent` | 17 | 27 | 48.2% | 4 |
+| 基线：`clip`（CLIP 最像 + 差异图） | `clip` | 17 | 26 | 46.4% | 7 |
+| **结构性强基线：`both_sides`（固定左右平视各一张）** | `both_sides` | 19 | **36** | **64.3%** | **10** |
+| **D 组（独立搜索，3 种子均值）** | `I / I / E` | 22.33 | 34.33 ± 2.89 | 61.3% | 9.33 |
+| **E 组（迭代 + 反馈，3 种子均值）** | `C / R / E` | 22.00 | 34.00 ± 2.65 | 60.7% | 9.33 |
+
+- **组间差异与换图因果诊断**：隐藏集配对差 `E − D = -0.60 pp`（28 房整群 Bootstrap 95% 区间 `[-1.79, 0.00]`），两组基本打平（预算：D 组 18 次提案 / 23,451 tok，E 组 18 次提案 / 29,100 tok，见 [budget.csv](experiment1/results/budget.csv)）。在开发集 8 个 E 与 D 选图不同的样本上做**单张旧照互换因果测试**（[swaps/pairs.csv](experiment1/swaps/pairs.csv)），把 D 的照片换成 E 的选择后，**0 题变好、5 题不变、3 题反而答错**。
+- **为什么进入实验二**：机器人原地不动时，“固定左右平视各看一张（`both_sides`）”已经是极强的结构基线（36/56），静态选图无法体现真实移动后的空间推理难度。
+
+---
+
+## 实验二详解：真实走动后的 25 种规则搜索，以及 `88/120` 捷径陷阱
+
+实验二让机器人在房间里**真实走动一段路线**：先路过两个物体，再走到终点。因为机器人走过了物体，一部分题的正确答案会与老照片里的朝向相反（**反向题 `cross`**），另一部分仍保持一致（**一致题 `same`**）。
+
+- **实验设置**（详见 [experiment2/protocol.md](experiment2/protocol.md)）：
+  - **25 种人类写好的决策配置**（[route_rsi_methods.py](experiment2/src/route_rsi_methods.py)）：4 种选图证据（`clip / identify / locate / blend`）× 6 种转向规则（`heading / range1 / range2 / range3 / pair / fallback`），加上直接让视觉模型猜方向的 `Y (direct)`。起点为 `A (clip/heading)`。
+  - **扩容与封存**：开发集 24 个房间、隐藏集 **33 个完全不重叠的新房间**；每区主表 120 题（60 反向 + 60 一致，另附完整 80 条路线共 160 题与 16 道“远处拍但不该反转”的 `far_same` 对照题）。
+  - **预算曲线评测**：5 个配对种子（`11, 29, 47, 71, 101`），每种子 12 轮提案（共 60 次/组），在预算 `1, 3, 6, 12` 四个检查点统一封存最佳开发版本，再一次性考隐藏集。
+
+### 预算扩展曲线（5 种子均值，主表满分 120 题）
+
+| 预算（轮次） | D 组开发 / 120 | D 组隐藏 / 120 | E 组开发 / 120 | E 组隐藏 / 120 | **E − D（隐藏 pp）** | 33 房聚类 95% 区间 |
+| ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| 1（起点 `A`） | 50.0 | 54.0 | 50.0 | 54.0 | 0.00 | `[0.00, 0.00]` |
+| **3** | 56.2 | 61.2 | 60.8 | **68.0** | **+5.67** | **`[+2.56, +8.15]`** |
+| 6 | 61.6 | 68.2 | 60.8 | 68.0 | -0.17 | `[-1.43, +0.94]` |
+| **12（主比较）** | 73.2 | **83.6** *(69.67%)* | 74.8 | **83.4** *(69.50%)* | -0.17 | `[-2.20, +1.71]` |
+
+### 关键发现：早期加速、最终收敛，以及为什么必须重做基准（进入实验三）
+
+| 封存代表配置（隐藏 120 题） | 选图 / 规则 | 开发集 / 120 | 隐藏集 / 120 | 反向题 / 60 | 一致题 / 60 | 视觉调用数 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `A`（搜索起点） | `clip / heading` | 50 | 54 | 0 | 54 | 0 |
+| `Y`（VLM 直接猜左右） | `none / direct` | 59 | 60 | 29 | 31 | 120 |
+| **`E`（利用路线结构的固定捷径）** | `clip / pair` | **85** *(穷举冠军)* | **88** | 41 | 47 | **0** |
+| **`I`（第 12 轮最常选中的几何规则）** | `identify / range2` | 77 | **89** | 43 | 46 | 120 |
+
+1. **带反馈迭代确实加快了早期发现**：第 3 轮时，E 组借着历史分数与错例摘要比独立组多对 6.8 题（`+5.67 pp`，95% 区间完全大于 0）；但把预算放宽到 6 轮和 12 轮后，两组都在 4/5 个种子里找到了 `I (identify/range2)`，隐藏分收敛到 `83.6` vs `83.4`（预算：D 组 25,980 tok / 592.6 s，E 组 39,007 tok / 597.8 s，[proposal_budget.csv](experiment2/results/proposal_budget.csv)）。
+2. **暴露了致命的「路线结构捷径」**：因为实验二每条混合路线的两个目标保证分居两侧，固定规则 **`E (clip/pair)`** 只要“看哪张照片离终点更近就照抄它的朝向，另一张直接取反”，**完全不调用视觉大模型**就能在隐藏集拿 **88/120**（开发集穷举第一 85/120）。这说明靠选 25 个预设字母无法真正测试 AI 的代码自我改进能力——于是我们在**实验三**彻底重写了防捷径四题数据集，并把修改空间放开为**直接手写 Python 控制程序**。
 
 ---
 
@@ -128,8 +189,10 @@ python3 experiment5/src/analyze_exp5.py      # 复现实验五 4 模型尺度、
 
 ## 仓库目录与 Track A5 复现索引
 
+- **实验一档案**：[封存协议](experiment1/protocol.md) · [24 组选图配方](experiment1/src/reacquisition_methods.py) · [36 轮搜索记录](experiment1/search) · [冻结版本哈希](experiment1/search/frozen_versions.json) · [隐藏集打分](experiment1/evaluation/hidden) · [换图因果诊断](experiment1/swaps/pairs.csv) · [离线校验脚本](experiment1/audit.py)
+- **实验二档案**：[扩容协议](experiment2/protocol.md) · [25 种决策规则](experiment2/src/route_rsi_methods.py) · [房间划分](experiment2/rooms.json) · [检查点哈希锁](experiment2/checkpoint_lock.json) · [120 轮搜索记录](experiment2/search) · [隐藏集密封结果](experiment2/test) · [离线校验脚本](experiment2/audit.py)
 - **实验三档案**：[全部 180 次尝试](experiment3/formal/runs) · [锁定检查点](experiment3/formal/candidate_lock.json) · [逐程序隐藏集结果](experiment3/formal/hidden_results) · [冻结输入与拆分](experiment3/dataset)
 - **实验四档案**：[先导房间划分](experiment4/dataset/pilot/split.json) · [v2 运行记录](experiment4/runs_v2) · [密封先导成绩](experiment4/pilot_results_v2) · [算力开销](experiment4/budget.csv)
 - **实验五档案**：[预注册哈希](experiment5/prerun_lock.json) · [全部 1,740 次尝试](experiment5/runs) · [锁定检查点](experiment5/candidate_lock.json) · [双层密封容器凭据](experiment5/sealed_verifier.json) · [隐藏集打分](experiment5/hidden_results) · [AI2-THOR 16 新房数据集](experiment5/dataset/noshortcut_v2) · [10-seed 导师迁移记录](experiment5/mentor_runs) · [双 RTX 5090 复跑手册](experiment5/RUNBOOK_2x5090.md)
 - **环境与权重哈希**：[推理环境](pilot/policyenv.freeze) · [仿真环境](pilot/simenv.freeze) · [数据集哈希](experiment3/formal/dataset_lock.json) · [视觉权重哈希](protocol/model.sha256) · [完整预运行清单](experiment3/formal/prerun_lock.json)（发布版已将机器本地权重路径统一替换为可移植模型名称）。
-- **Track A5 核查清单对应入口**：单次密封隔离评测（[score_sealed.py](experiment3/src/score_sealed.py)、[isolation.py](experiment3/src/isolation.py)、[execute.py](experiment3/src/execute.py)、[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)）；同预算对照与耗时单列（[cost.csv](experiment3/results/cost.csv)、[exp5_cost_and_compliance.csv](experiment5/results/exp5_cost_and_compliance.csv)）；过拟合缺口与跨种子方差（[main.csv](experiment3/results/main.csv)、[exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv)）；一键离线复现与实时轨迹回放（[analyze_results.py](experiment3/src/analyze_results.py)、[replay_trace.py](experiment3/src/replay_trace.py)、[analyze_exp5.py](experiment5/src/analyze_exp5.py)）。
+- **Track A5 核查清单对应入口**：单次密封隔离评测（[isolated_reacquisition.sh](experiment1/src/isolated_reacquisition.sh)、[expanded_isolate.sh](experiment2/src/expanded_isolate.sh)、[score_sealed.py](experiment3/src/score_sealed.py)、[isolation.py](experiment3/src/isolation.py)、[execute.py](experiment3/src/execute.py)、[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)）；同预算对照与耗时单列（[experiment1/results/budget.csv](experiment1/results/budget.csv)、[experiment2/results/proposal_budget.csv](experiment2/results/proposal_budget.csv)、[experiment3/results/cost.csv](experiment3/results/cost.csv)、[exp5_cost_and_compliance.csv](experiment5/results/exp5_cost_and_compliance.csv)）；过拟合缺口与跨种子方差（[main.csv](experiment3/results/main.csv)、[exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv)）；一键离线复现与实时轨迹回放（[experiment1/audit.py](experiment1/audit.py)、[experiment2/audit.py](experiment2/audit.py)、[analyze_results.py](experiment3/src/analyze_results.py)、[replay_trace.py](experiment3/src/replay_trace.py)、[experiment4/audit.py](experiment4/audit.py)、[analyze_exp5.py](experiment5/src/analyze_exp5.py)）。
