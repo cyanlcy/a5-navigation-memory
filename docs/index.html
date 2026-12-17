@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Interactive Demo — When Does Code Self-Improvement Actually Work? (CSC5051 Track A5)</title>
+<style>
+  :root {
+    --purple: #663093;
+    --purple-dark: #49206C;
+    --purple-lt: #F3EFF9;
+    --gold: #89601B;
+    --gold-bg: #F6ECCB;
+    --gold-bd: #D3AC58;
+    --teal: #0D9488;
+    --teal-bg: #CCFBF1;
+    --red: #C53030;
+    --red-bg: #FEE2E2;
+    --ink: #192539;
+    --muted: #4D6075;
+    --border: #D5DBE6;
+    --bg: #F6F7FB;
+    --card: #FFFFFF;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Header */
+  header {
+    background: linear-gradient(135deg, var(--purple-dark) 0%, var(--purple) 100%);
+    color: #fff;
+    padding: 18px 16px 20px;
+    border-bottom: 4px solid var(--gold-bd);
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  .top-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .pill {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+    background: rgba(255,255,255,0.16); padding: 4px 10px; border-radius: 999px;
+  }
+  .lang-btn {
+    border: 1.5px solid rgba(255,255,255,0.55); background: rgba(255,255,255,0.14);
+    color: #fff; font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 8px;
+    cursor: pointer;
+  }
+  .lang-btn:hover { background: rgba(255,255,255,0.25); }
+  header h1 { font-size: clamp(21px, 4.4vw, 31px); font-weight: 800; line-height: 1.2; }
+  header .sub { font-size: 14px; color: #E8DDF4; margin-top: 6px; }
+  header .authors { font-size: 12.5px; color: #D5C5E8; margin-top: 6px; }
+
+  .kpi-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px;
+  }
+  .kpi {
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 10px; padding: 10px 8px; text-align: center;
+  }
+  .kpi .v { font-size: clamp(19px, 4vw, 26px); font-weight: 900; color: #FDE68A; }
+  .kpi .l { font-size: 11.5px; color: #F1E9FA; margin-top: 2px; line-height: 1.25; }
+
+  /* Tabs */
+  nav.tabs {
+    position: sticky; top: 0; z-index: 20;
+    background: #fff; border-bottom: 1.5px solid var(--border);
+    box-shadow: 0 2px 8px rgba(15,23,42,0.05);
+  }
+  .tabs-inner {
+    max-width: 980px; margin: 0 auto; display: flex; overflow-x: auto; gap: 4px; padding: 8px 12px;
+  }
+  .tab {
+    flex: 1 0 auto; border: none; background: transparent; color: var(--muted);
+    font-weight: 700; font-size: 13.5px; padding: 9px 14px; border-radius: 9px; cursor: pointer;
+    white-space: nowrap; transition: all 0.15s;
+  }
+  .tab.active { background: var(--purple); color: #fff; }
+  .tab:hover:not(.active) { background: var(--purple-lt); color: var(--purple); }
+
+  main { max-width: 980px; margin: 16px auto 40px; padding: 0 12px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .card {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 14px;
+    padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(15,23,42,0.04);
+  }
+  .sec-title {
+    background: var(--gold-bg); color: var(--gold); font-weight: 800; font-size: 15px;
+    padding: 7px 12px; border-radius: 8px; margin-bottom: 12px; border-left: 4px solid var(--gold-bd);
+  }
+  .muted { color: var(--muted); font-size: 13.5px; }
+
+  /* Interactive Controls */
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
+  .btn {
+    border: 1.5px solid var(--border); background: #fff; color: var(--ink);
+    font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 9px; cursor: pointer;
+    white-space: normal; text-align: left;
+  }
+  .btn.active { border-color: var(--purple); background: var(--purple); color: #fff; }
+  .btn.teal.active { border-color: var(--teal); background: var(--teal); color: #fff; }
+  .btn.red.active { border-color: var(--red); background: var(--red); color: #fff; }
+
+  /* Spatial SVG Stage */
+  .stage-box {
+    background: #FBFBFD; border: 1.5px solid var(--border); border-radius: 12px; padding: 12px;
+  }
+  .compare-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 12px;
+  }
+  .mini-card {
+    border: 1.5px solid var(--border); border-radius: 10px; padding: 12px; background: #fff;
+  }
+  .mini-card.ok { border-color: var(--teal); background: #F0FDFA; }
+  .mini-card.bad { border-color: var(--red); background: #FFF5F5; }
+  .tag {
+    display: inline-block; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+  }
+  .tag.ok { background: var(--teal-bg); color: #0F766E; }
+  .tag.bad { background: var(--red-bg); color: var(--red); }
+  .tag.purple { background: var(--purple-lt); color: var(--purple); }
+
+  /* Code Viewer */
+  pre.code {
+    background: #0F172A; color: #E2E8F0; border-radius: 10px; padding: 12px 14px;
+    overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.52; margin-top: 8px;
+  }
+  .hl-add { background: rgba(16, 185, 129, 0.22); color: #6EE7B7; display: block; margin: 0 -14px; padding: 0 14px; }
+  .hl-warn { background: rgba(239, 68, 68, 0.22); color: #FCA5A5; display: block; margin: 0 -14px; padding: 0 14px; }
+
+  /* Tables & Bars */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th {
+    text-align: left; padding: 8px 6px; border-top: 2px solid var(--ink); border-bottom: 1.5px solid var(--ink);
+    background: #F8FAFC; font-weight: 800;
+  }
+  td { padding: 7px 6px; border-bottom: 1px solid var(--border); }
+  tr.hl { background: var(--purple-lt); font-weight: 800; }
+  .r { text-align: right; }
+  .c { text-align: center; }
+
+  .bar-track {
+    position: relative; height: 22px; background: #EDF2F7; border-radius: 6px; overflow: hidden; margin: 4px 0;
+  }
+  .bar-fill {
+    height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 7px; color: #fff; font-weight: 800; font-size: 12px; transition: width 0.3s;
+  }
+  .v0-marker {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: #B45309;
+  }
+
+  .replay-img {
+    width: 100%; border-radius: 10px; border: 1.5px solid var(--border); display: block; margin-top: 10px;
+  }
+  .funnel {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px;
+  }
+  .f-step {
+    background: var(--purple-lt); border: 1.5px solid #D8C7EC; border-radius: 10px; padding: 12px; text-align: center;
+  }
+  .f-step .big { font-size: 24px; font-weight: 900; color: var(--purple); }
+  .f-step.gold { background: var(--gold-bg); border-color: var(--gold-bd); }
+  .f-step.gold .big { color: var(--gold); }
+
+  footer {
+    text-align: center; padding: 18px 12px 28px; color: var(--muted); font-size: 12.5px;
+  }
+  footer a { color: var(--purple); font-weight: 700; text-decoration: none; }
+  @media (max-width: 520px) {
+    header { padding: 14px 12px 16px; }
+    .pill { font-size: 11px; padding: 3px 8px; }
+    .kpi { padding: 8px 4px; }
+    .kpi .v { font-size: 17px; }
+    .kpi .l { font-size: 10.5px; }
+    .card { padding: 13px 12px; }
+    .tab { font-size: 12.5px; padding: 8px 11px; }
+    .btn { font-size: 12.2px; padding: 7px 10px; }
+    .compare-grid { grid-template-columns: 1fr; }
+    th, td { padding: 6px 4px; font-size: 11.8px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="top-row">
+      <span class="pill">CUHK-Shenzhen · CSC5051 NLP · Track A5 (RSI-Exam)</span>
+      <button class="lang-btn" id="langToggle" onclick="toggleLang()">中文 / EN</button>
+    </div>
+    <h1 data-en="When Does Code Self-Improvement Actually Work?"
+        data-zh="代码自我改进到底什么时候才真有用？">When Does Code Self-Improvement Actually Work?</h1>
+    <div class="sub"
+         data-en="Interactive Live Replay & Results Explorer — AI2-THOR Robot Visual Memory (14 Unseen Rooms)"
+         data-zh="交互式实况回放与实验浏览器 — AI2-THOR 室内机器人视觉记忆（14 间未见新房间）">
+      Interactive Live Replay & Results Explorer — AI2-THOR Robot Visual Memory (14 Unseen Rooms)
+    </div>
+    <div class="authors">Canyang Liang (226040511) · Mingyu Gao (226040601) · Yiyang Wei (226020358)</div>
+
+    <div class="kpi-strip">
+      <div class="kpi">
+        <div class="v">+3.00 pp</div>
+        <div class="l" data-en="30B iterative vs. fresh rewrites (61.4 vs. 57.8)" data-zh="30B 迭代领先从头重写（61.4 vs 57.8）">30B iterative vs. fresh rewrites (61.4 vs. 57.8)</div>
+      </div>
+      <div class="kpi">
+        <div class="v">4 / 5</div>
+        <div class="l" data-en="30B runs beat v0=61 (+0.33 pp mean)" data-zh="30B 胜过 5 行基线（均值 +0.33 pp）">30B runs beat v0=61 (+0.33 pp mean)</div>
+      </div>
+      <div class="kpi">
+        <div class="v">0 / 40</div>
+        <div class="l" data-en="30B→4B wins (0/20 passed calibration)" data-zh="30B→4B 净胜（0/20 通过校准）">30B→4B wins (0/20 passed calibration)</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs">
+  <div class="tabs-inner">
+    <button class="tab active" onclick="showTab('tab-sim', this)" data-en="1. Spatial Crossing Demo" data-zh="1. 空间转向互动演示">1. Spatial Crossing Demo</button>
+    <button class="tab" onclick="showTab('tab-replay', this)" data-en="2. B47 Failure vs. 30B Replay" data-zh="2. B47 失败回放 vs 30B 突破">2. B47 Failure vs. 30B Replay</button>
+    <button class="tab" onclick="showTab('tab-scale', this)" data-en="3. Four-Scale Results (1,920 Runs)" data-zh="3. 四尺度结果浏览器">3. Four-Scale Results (1,920 Runs)</button>
+    <button class="tab" onclick="showTab('tab-arc', this)" data-en="4. Five Studies & 30B→4B" data-zh="4. 五次递进实验与迁移">4. Five Studies & 30B→4B</button>
+  </div>
+</nav>
+
+<main>
+  <!-- TAB 1: SPATIAL CROSSING DEMO -->
+  <section id="tab-sim" class="panel active">
+    <div class="card">
+      <div class="sec-title" data-en="Interactive AI2-THOR Task: Why the 5-Line Starter (v0) Fails When the Robot Walks Past"
+           data-zh="AI2-THOR 场景演示：为什么机器人走过物体后，5 行原始代码 v0 必然转错边？">
+        Interactive AI2-THOR Task: Why the 5-Line Starter (v0) Fails When the Robot Walks Past
+      </div>
+      <p class="muted" data-en="Tap Stop 1 vs. Stop 2 below. Notice the two stored photos NEVER change—only the robot moves 1.25 m left past the blue bin in FloorPlan22. Every model keeps weights frozen and only edits the Python controller (≤2 vision tool calls/task)."
+         data-zh="点击下方切换 1 号停靠点与 2 号停靠点。注意机器人手里的两张老照片完全不变，只是向左多走了 1.25 米走过了蓝色垃圾桶！所有视觉模型与 Qwen3 权重全冻结，RSI 只更新 Python 控制代码（每题最多调 2 次视觉工具）。">
+        Tap Stop 1 vs. Stop 2 below. Notice the two stored photos NEVER change—only the robot moves 1.25 m left past the blue bin in FloorPlan22.
+      </p>
+
+      <div class="btn-row">
+        <button class="btn active" id="btnStop1" onclick="setStop(1)" data-en="Stop 1 (Before Passing Bin)" data-zh="停靠点 1（还没走过垃圾桶）">Stop 1 (Before Passing Bin)</button>
+        <button class="btn teal" id="btnStop2" onclick="setStop(2)" data-en="Stop 2 (+1.25 m Left — Past Bin)" data-zh="停靠点 2（向左走 1.25 米走过垃圾桶）">Stop 2 (+1.25 m Left — Past Bin)</button>
+      </div>
+
+      <div class="stage-box">
+        <svg id="roomSvg" viewBox="0 0 680 230" width="100%" style="max-height:250px;display:block;margin:0 auto;">
+          <rect x="10" y="10" width="660" height="210" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+          <!-- Room grid -->
+          <line x1="10" y1="70" x2="670" y2="70" stroke="#F1F5F9" stroke-width="1"/>
+          <line x1="10" y1="145" x2="670" y2="145" stroke="#F1F5F9" stroke-width="1"/>
+          <line x1="340" y1="10" x2="340" y2="220" stroke="#F1F5F9" stroke-width="1" stroke-dasharray="4,4"/>
+          <text x="26" y="34" font-size="13" font-weight="800" fill="#475569">FloorPlan22 (Top-Down View)</text>
+          <text x="654" y="34" text-anchor="end" font-size="12" fill="#64748B">Stored Photos: FIXED (Photo 1 &amp; Photo 2)</text>
+
+          <!-- Blue Bin -->
+          <rect x="312" y="48" width="56" height="44" rx="8" fill="#2563EB" stroke="#1E3A8A" stroke-width="2"/>
+          <text x="340" y="75" text-anchor="middle" font-size="12" font-weight="800" fill="#FFFFFF">BIN</text>
+          <text x="340" y="108" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1E40AF">Target Object</text>
+
+          <!-- Stored camera markers -->
+          <text x="560" y="116" text-anchor="middle" font-size="11" font-weight="700" fill="#92400E">Old photo poses</text>
+          <circle cx="590" cy="145" r="14" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+          <text x="590" y="149" text-anchor="middle" font-size="11" font-weight="800" fill="#92400E">P1</text>
+          <circle cx="530" cy="145" r="14" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+          <text x="530" y="149" text-anchor="middle" font-size="11" font-weight="800" fill="#92400E">P2</text>
+
+          <!-- Motion arrow -->
+          <line x1="418" y1="196" x2="215" y2="196" stroke="#663093" stroke-width="2.5" stroke-dasharray="6,4"/>
+          <polygon points="215,191 203,196 215,201" fill="#663093"/>
+          <text x="316" y="213" text-anchor="middle" font-size="11.5" font-weight="800" fill="#663093">Robot moves 1.25 m left (faces UP)</text>
+
+          <!-- Dynamic Robot Group -->
+          <g id="robotGroup" transform="translate(425, 145)">
+            <circle cx="0" cy="0" r="22" fill="#F3EFF9" stroke="#663093" stroke-width="3"/>
+            <polygon points="0,-16 -9,6 9,6" fill="#663093"/>
+            <text id="robotLabel" x="0" y="37" text-anchor="middle" font-size="12" font-weight="800" fill="#663093">Stop 1</text>
+          </g>
+
+          <!-- Dynamic Correct Turn Arrow -->
+          <g id="turnArrow"></g>
+        </svg>
+
+        <div class="compare-grid" id="stopCompare"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: B47 FAILURE REPLAY VS 30B -->
+  <section id="tab-replay" class="panel">
+    <div class="card">
+      <div class="sec-title" data-en="Live Trace Comparison (Seed 47 · Hidden Room FloorPlan22)"
+           data-zh="同种子实况轨迹对照（Seed 47 · 隐藏新房 FloorPlan22）">
+        Live Trace Comparison (Seed 47 · Hidden Room FloorPlan22)
+      </div>
+      <p class="muted" data-en="Tap an object below to inspect the exact predictions and isolated sandbox replay in FloorPlan22."
+         data-zh="点击下方物体，查看隐藏房间 FloorPlan22 中 4B 失败补丁与 30B 几何突破的逐题对比：">
+        Tap an object below to inspect exact predictions in hidden room FloorPlan22.
+      </p>
+
+      <div class="btn-row">
+        <button class="btn red active" id="objMicro" onclick="selectCase('microwave')" data-en="Microwave (4B Fixed)" data-zh="微波炉（4B 第 7 轮转对了）">Microwave (4B Fixed)</button>
+        <button class="btn red" id="objStool" onclick="selectCase('stool')" data-en="Stool (4B Broke!)" data-zh="凳子（4B 同轮转错边！）">Stool (4B Broke!)</button>
+        <button class="btn teal" id="objToaster" onclick="selectCase('toaster')" data-en="Toaster (4B vs. 30B)" data-zh="烤面包机（4B vs 30B 对比）">Toaster (4B vs. 30B)</button>
+      </div>
+
+      <div id="caseDetail"></div>
+
+      <img class="replay-img" src="B47_replay.jpg" alt="FloorPlan22 AI2-THOR first-person replay of Stool and Microwave" />
+      <p class="muted" style="margin-top:8px;font-size:12.5px;"
+         data-en="Real AI2-THOR first-person renders from FloorPlan22: left/right physical turns confirm Ground Truth. Reverting 4B's r03 + r07 patches restores hidden accuracy from 59 → 61/120 (2×2 factorial proof)."
+         data-zh="AI2-THOR 真实第一人称渲染：左右实际转 90° 后的物理画面确认真值。2×2 撤补丁因子实验证实，撤回 4B 的第 3/7 轮补丁后，隐藏分从 59 恢复到 61/120。">
+        Real AI2-THOR first-person renders from FloorPlan22.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="sec-title" data-en="Inspect Actual Generated Python Controllers (Seed 47, Arm B)"
+           data-zh="查看模型实际写出的 Python 控制程序（Seed 47 · 迭代组 B）">
+        Inspect Actual Generated Python Controllers (Seed 47, Arm B)
+      </div>
+      <div class="btn-row">
+        <button class="btn active" id="codeBtnV0" onclick="showCode('v0')">v0.py (5-line starter · 61/120)</button>
+        <button class="btn red" id="codeBtn4b" onclick="showCode('4b_r07')">Qwen3-4B B47 r07 (59/120 · 0/30 pairs)</button>
+        <button class="btn teal" id="codeBtn30b" onclick="showCode('30b_r09')">Qwen3-30B B47 r09 (64/120 · 21/30 pairs)</button>
+      </div>
+      <div id="codeCaption" class="muted"></div>
+      <pre class="code" id="codeBlock"></pre>
+    </div>
+  </section>
+
+  <!-- TAB 3: FOUR-SCALE RESULTS EXPLORER -->
+  <section id="tab-scale" class="panel">
+    <div class="card">
+      <div class="sec-title" data-en="Interactive 4-Scale Matrix (1,920 Isolated Proposals · 14 Unseen Rooms)"
+           data-zh="四档模型尺度交互浏览器（1,920 次隔离提案 · 14 间未见新房）">
+        Interactive 4-Scale Matrix (1,920 Isolated Proposals · 14 Unseen Rooms)
+      </div>
+      <div class="btn-row">
+        <button class="btn active" id="stV0" onclick="setStarter('v0')" data-en="Start: v0 (5 lines · hidden 61/120)" data-zh="起点：v0（5 行代码 · 隐藏 61/120）">Start: v0 (5 lines · hidden 61/120)</button>
+        <button class="btn teal" id="stGeom" onclick="setStarter('floor_geometry')" data-en="Start: floor_geometry (hidden 63/120)" data-zh="起点：地面几何（隐藏 63/120）">Start: floor_geometry (hidden 63/120)</button>
+      </div>
+      <div id="matrixBars"></div>
+      <div style="overflow-x:auto;">
+        <table id="matrixTable"></table>
+      </div>
+      <p class="muted" style="margin-top:10px;font-size:12.5px;"
+         data-en="Note: Vertical gold bar marks the starter baseline (v0=61 or floor_geometry=63). At 30B (v0), five Arm B seeds scored 57, 62, 62, 62, 64 (mean 61.4, +3.00 pp over Arm A 57.8, +0.33 pp over v0)."
+         data-zh="注：金色竖线标出起点基线（v0=61 或 地面几何=63）。30B（v0 起点）B 组五次种子成绩为 57, 62, 62, 62, 64（均值 61.4，领先 A 组 +3.00 pp，领先 v0 +0.33 pp）。">
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="sec-title" data-en="Perceptual Ceiling Ruler (Why the Task Has Real Headroom)"
+           data-zh="感知天花板标尺（证明任务有真实几何提升空间，不是纯噪声）">
+        Perceptual Ceiling Ruler (Why the Task Has Real Headroom)
+      </div>
+      <div id="ceilingBars"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: FIVE STUDIES & 30B->4B -->
+  <section id="tab-arc" class="panel">
+    <div class="card">
+      <div class="sec-title" data-en="Five Progressive Studies: How Each Finding Motivated the Next"
+           data-zh="五次递进实验的完整因果链">
+        Five Progressive Studies: How Each Finding Motivated the Next
+      </div>
+      <div id="studyList"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title" data-en="Why the 30B Mentor's Advice Never Reached 4B (80 Paired Trials)"
+           data-zh="为什么 30B 导师写的调试建议没能传到 4B？（80 组配对试验）">
+        Why the 30B Mentor's Advice Never Reached 4B (80 Paired Trials)
+      </div>
+      <div class="funnel">
+        <div class="f-step">
+          <div class="big">19 / 20</div>
+          <div class="muted" data-en="Passed format check" data-zh="通过格式检查">Passed format check</div>
+        </div>
+        <div class="f-step gold">
+          <div class="big">0 / 20</div>
+          <div class="muted" data-en="Passed 30B calibration" data-zh="通过 30B 自我校准">Passed 30B calibration</div>
+        </div>
+        <div class="f-step gold">
+          <div class="big">Base</div>
+          <div class="muted" data-en="Both 4B arms got identical base guide" data-zh="两组 4B 拿到同一份基础建议">Both 4B arms got identical base guide</div>
+        </div>
+        <div class="f-step">
+          <div class="big">0 / 40</div>
+          <div class="muted" data-en="4B net holdout wins" data-zh="4B 留出集净胜">4B net holdout wins</div>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:10px;"
+         data-en="Across 2 datasets (8 pilot + 16 newly collected AI2-THOR rooms) × 2 starters × 10 seeds, the 30B mentor tested every candidate guide itself. None beat the base guide on calibration rooms, so both 4B student groups received the exact same base guide."
+         data-zh="在 2 个数据集（8 先导房 + 16 间新采 AI2-THOR 无捷径房）× 2 种起点 × 10 种子中，30B 导师必须先自己拿候选建议在校准房里跑赢基础建议。20 条里 0 条通过校准，因此两组 4B 学生拿到的都是同一份基础建议。">
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-en="Full offline stdlib reproduction (7 commands, 0 GPU):" data-zh="全部 5 次实验可纯 Python 标准库零 GPU 离线复现：">Full offline stdlib reproduction (7 commands, 0 GPU):</span>
+    <a href="https://github.com/cyanlcy/a5-navigation-memory" target="_blank">github.com/cyanlcy/a5-navigation-memory</a>
+  </div>
+</footer>
+
+<script>
+let LANG = 'en';
+let CUR_STOP = 1;
+let CUR_CASE = 'microwave';
+let CUR_CODE = 'v0';
+let CUR_STARTER = 'v0';
+
+const CODES = {
+  v0: `def decide(observation, tools):
+    scores = tools.match()                # CLIP text-image similarity (call 1)
+    frame = int(scores[1] > scores[0])    # pick best-matching stored photo
+    heading = observation["views"][frame]["heading"]
+    return frame, "right" if heading > 0 else "left", {}`,
+  '4b_r07': `def decide(observation, tools):
+    views = observation['views']
+    frame0, frame1 = views[0], views[1]
+    heading0, heading1 = frame0['heading'], frame1['heading']
+    right_of_end0, right_of_end1 = frame0['right_of_end_m'], frame1['right_of_end_m']  # <-- NEVER USED!
+    point0, point1 = tools.point()        # call 1
+    direct_left, direct_right = tools.direct()  # call 2
+    if point0 is not None and point1 is not None:
+        ... # still copies raw heading0 / heading1!
+    else:
+        # Round 7 fallback patch: fixes FloorPlan22 Microwave (left), breaks Stool (right)!
+        if direct_right > direct_left:
+            return 1, "right", {"heading": heading1}
+        else:
+            return 0, "left", {"heading": heading0}`,
+  '30b_r09': `def decide(observation, tools):
+    views = observation['views']
+    locate_results = tools.locate()       # call 1: estimated metric distance d
+    point_results  = tools.point()        # call 2: normalized pixel (h, v)
+    frame = 0 if locate_results[0] > 0 else (1 if locate_results[1] > 0 else None)
+    if frame is None or point_results[frame] is None:
+        return 0, "right", {}
+    d, (h, v) = locate_results[frame], point_results[frame]
+    right_offset = views[frame]['right_of_end_m']   # <-- USES robot displacement x!
+    heading = views[frame]['heading']
+    lateral = right_offset + d * (1 - h) if heading == 90 else right_offset - d * (1 - h)
+    return frame, ("right" if lateral > 0 else "left"), {}`
+};
+
+const MATRIX = {
+  v0: [
+    { model: 'Qwen3-1.7B', a: 61.4, aSd: 3.13, b: 59.8, bSd: 0.45, ci: '−1.33 [−2.22, −0.61]', wins: '0 / 5', gap: '+4.8 pp', cost: '∞', endpt: '0.0', best: false },
+    { model: 'Qwen3-4B (Exp 3)', a: 59.6, aSd: 0.55, b: 59.4, bSd: 2.07, ci: '−0.17 [−2.20, +1.72]', wins: '1 / 5', gap: '+5.8 pp', cost: '60 (129k)', endpt: '0.0', best: false },
+    { model: 'Qwen3-14B', a: 59.6, aSd: 1.67, b: 58.8, bSd: 1.30, ci: '−0.67 [−2.59, +1.21]', wins: '0 / 5', gap: '+5.5 pp', cost: '∞', endpt: '0.2', best: false },
+    { model: 'Qwen3-14B (Arm D Gate)', a: 59.6, aSd: 1.67, b: 60.6, bSd: 0.55, ci: '+0.83 [+0.16, +1.72] (D−A)', wins: '0 / 5', gap: '+3.0 pp', cost: '∞', endpt: '0.2', best: false },
+    { model: 'Qwen3-30B-A3B-FP8', a: 57.8, aSd: 1.30, b: 61.4, bSd: 2.61, ci: '+3.00 [+1.48, +4.46]', wins: '4 / 5', gap: '+5.0 pp', cost: '15 (32.9k)', endpt: '5.4 (max 21)', best: true },
+  ],
+  floor_geometry: [
+    { model: 'Qwen3-1.7B', a: 63.0, aSd: 0.0, b: 63.0, bSd: 0.0, ci: '0.00 [0.00, 0.00]', wins: '0 / 5', gap: '0.0 pp', cost: '∞', endpt: '8.0', best: false },
+    { model: 'Qwen3-4B', a: 63.0, aSd: 0.0, b: 63.2, bSd: 0.45, ci: '+0.17 [0.00, +0.60]', wins: '1 / 5', gap: '−0.2 pp', cost: '60 (130k)', endpt: '8.0', best: false },
+    { model: 'Qwen3-14B', a: 63.8, aSd: 0.84, b: 63.4, bSd: 0.55, ci: '−0.33 [−2.21, +1.55]', wins: '5 / 10 (A+B)', gap: '−0.2 pp', cost: '20 (38.5k A)', endpt: '10.2 (A)', best: true },
+    { model: 'Qwen3-30B-A3B-FP8', a: 63.0, aSd: 0.0, b: 63.0, bSd: 0.0, ci: '0.00 [0.00, 0.00]', wins: '0 / 5', gap: '+0.3 pp', cost: '∞', endpt: '8.0', best: false },
+  ]
+};
+
+const CEILING = [
+  { name: 'v0 Starter (5 lines)', score: 61, endpt: '0/30', color: '#D97706' },
+  { name: 'floor_geometry (uncalibrated)', score: 63, endpt: '8/30', color: '#64748B' },
+  { name: 'Qwen3-30B B47 (auto-discovered)', score: 64, endpt: '21/30', color: '#0D9488' },
+  { name: 'Qwen3-30B C11 (peak v0 run)', score: 67, endpt: '0/30', color: '#663093' },
+  { name: '1.8× Dev-Calibrated Pinhole Geom.', score: 67, endpt: '19/30', color: '#1E293B' },
+  { name: 'Oracle Frame + 1.8× Geometry', score: 69, endpt: '20/30', color: '#475569' },
+];
+
+function applyLang() {
+  document.querySelectorAll('[data-en]').forEach(el => {
+    el.textContent = LANG === 'en' ? el.dataset.en : el.dataset.zh;
+  });
+  renderStop();
+  renderCase();
+  renderCode();
+  renderMatrix();
+  renderCeiling();
+  renderStudies();
+}
+
+function toggleLang() {
+  LANG = LANG === 'en' ? 'zh' : 'en';
+  applyLang();
+}
+
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+function setStop(s) {
+  CUR_STOP = s;
+  document.getElementById('btnStop1').classList.toggle('active', s === 1);
+  document.getElementById('btnStop2').classList.toggle('active', s === 2);
+  renderStop();
+}
+
+function renderStop() {
+  const g = document.getElementById('robotGroup');
+  const lbl = document.getElementById('robotLabel');
+  const arr = document.getElementById('turnArrow');
+  if (CUR_STOP === 1) {
+    g.setAttribute('transform', 'translate(425, 145)');
+    lbl.textContent = LANG === 'en' ? 'Stop 1' : '停靠点 1';
+    arr.innerHTML = `<path d="M 399 135 Q 368 122 356 96" fill="none" stroke="#0D9488" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="351,100 355,86 363,97" fill="#0D9488"/>
+      <text x="424" y="88" text-anchor="middle" font-size="12" font-weight="800" fill="#0D9488">${LANG==='en'?'Truth: LEFT':'正确答案: 左转'}</text>`;
+  } else {
+    g.setAttribute('transform', 'translate(215, 145)');
+    lbl.textContent = LANG === 'en' ? 'Stop 2 (−1.25m)' : '停靠点 2 (−1.25m)';
+    arr.innerHTML = `<path d="M 241 135 Q 286 122 316 96" fill="none" stroke="#0D9488" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="309,94 323,88 318,102" fill="#0D9488"/>
+      <text x="236" y="88" text-anchor="middle" font-size="12" font-weight="800" fill="#0D9488">${LANG==='en'?'Truth: RIGHT':'正确答案: 右转'}</text>`;
+  }
+  const truth = CUR_STOP === 1 ? 'LEFT' : 'RIGHT';
+  const v0Ok = CUR_STOP === 1;
+  document.getElementById('stopCompare').innerHTML = `
+    <div class="mini-card ${v0Ok ? 'ok' : 'bad'}">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>v0.py / Qwen3-4B</strong>
+        <span class="tag ${v0Ok ? 'ok' : 'bad'}">${v0Ok ? (LANG==='en'?'CORRECT':'答对') : (LANG==='en'?'WRONG':'答错')}</span>
+      </div>
+      <div style="margin-top:6px;font-size:13px;">
+        ${LANG==='en'
+          ? `Ignores robot movement → always copies photo heading → outputs <strong>LEFT</strong> (truth: <strong>${truth}</strong>).`
+          : `忽略机器人位移 → 永远照抄老照片朝向 → 输出 <strong>左转</strong>（正确答案：<strong>${truth==='LEFT'?'左转':'右转'}</strong>）。`}
+      </div>
+    </div>
+    <div class="mini-card ok">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Qwen3-30B-A3B (B47)</strong>
+        <span class="tag ok">${LANG==='en'?'CORRECT':'答对'}</span>
+      </div>
+      <div style="margin-top:6px;font-size:13px;">
+        ${LANG==='en'
+          ? `Combines camera offset <code>x</code> + distance <code>d</code> + image position <code>h</code> → flips sign after passing bin → outputs <strong>${truth}</strong>!`
+          : `结合站位偏移 <code>x</code> + 估算距离 <code>d</code> + 画面坐标 <code>h</code> → 走过物体后自动反转符号 → 输出 <strong>${truth==='LEFT'?'左转':'右转'}</strong>！`}
+      </div>
+    </div>`;
+}
+
+function selectCase(c) {
+  CUR_CASE = c;
+  ['objMicro','objStool','objToaster'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById(c==='microwave'?'objMicro':c==='stool'?'objStool':'objToaster').classList.add('active');
+  renderCase();
+}
+
+function renderCase() {
+  const el = document.getElementById('caseDetail');
+  if (CUR_CASE === 'microwave') {
+    el.innerHTML = `<div class="compare-grid">
+      <div class="mini-card bad"><strong>4B B47 Round 3</strong> <span class="tag bad">WRONG</span>
+        <p style="font-size:13px;margin-top:6px;">${LANG==='en'?'Guessed <strong>RIGHT</strong> (truth: <strong>LEFT</strong>). Point localization returned None.':'猜了<strong>右转</strong>（正确是<strong>左转</strong>），点位定位为空。'}</p></div>
+      <div class="mini-card ok"><strong>4B B47 Round 7</strong> <span class="tag ok">FIXED</span>
+        <p style="font-size:13px;margin-top:6px;">${LANG==='en'?'Added <code>tools.direct()</code> fallback → switched to <strong>LEFT</strong> and fixed Microwave!':'加上 <code>tools.direct()</code> 兜底 → 改为<strong>左转</strong>，把“找微波炉”这道题转对了！'}</p></div>
+    </div>`;
+  } else if (CUR_CASE === 'stool') {
+    el.innerHTML = `<div class="compare-grid">
+      <div class="mini-card ok"><strong>4B B47 Round 3</strong> <span class="tag ok">CORRECT</span>
+        <p style="font-size:13px;margin-top:6px;">${LANG==='en'?'Correctly turned <strong>RIGHT</strong> to find the Stool in FloorPlan22.':'第 3 轮原本能正确<strong>右转</strong>找到厨房里的凳子。'}</p></div>
+      <div class="mini-card bad"><strong>4B B47 Round 7</strong> <span class="tag bad">NEW ERROR</span>
+        <p style="font-size:13px;margin-top:6px;">${LANG==='en'?'The exact same <code>tools.direct()</code> fallback also predicted <strong>LEFT</strong> here — breaking Stool in the same room! Dev 60→61, hidden stuck at 59/120.':'同一条 <code>tools.direct()</code> 兜底在这题也猜了<strong>左转</strong>，把同一间房的“找凳子”改错了！开发集 60→61，隐藏分停在 59/120。'}</p></div>
+    </div>`;
+  } else {
+    el.innerHTML = `<div class="compare-grid">
+      <div class="mini-card bad"><strong>Qwen3-4B · Arm B · Seed 47</strong> <span class="tag bad">0 / 30 pairs</span>
+        <p style="font-size:13px;margin-top:6px;">${LANG==='en'?'FloorPlan22 Toaster needs <strong>RIGHT → LEFT</strong>. 4B predicts <strong>RIGHT → RIGHT</strong> (59/120 overall).':'FloorPlan22 烤面包机需要<strong>先右转、再左转</strong>。4B 预测 <strong>右→右</strong>（总分 59/120）。'}</p></div>
+      <div class="mini-card ok"><strong>Qwen3-30B-A3B · Arm B · Seed 47</strong> <span class="tag ok">21 / 30 pairs</span>
+        <p style="font-size:13px;margin-top:6px;">${LANG==='en'?'Uses camera movement + distance + pixel coordinate → predicts <strong>RIGHT → LEFT</strong> (64/120, zero overfit; 5-seed mean 5.4/30 pairs).':'结合移动距离、物体距离与像素坐标 → 预测 <strong>右→左</strong>（总分 64/120、零过拟合；5 种子均值 5.4/30 对）。'}</p></div>
+    </div>`;
+  }
+}
+
+function showCode(k) {
+  CUR_CODE = k;
+  ['codeBtnV0','codeBtn4b','codeBtn30b'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById(k==='v0'?'codeBtnV0':k==='4b_r07'?'codeBtn4b':'codeBtn30b').classList.add('active');
+  renderCode();
+}
+
+function renderCode() {
+  const cap = document.getElementById('codeCaption');
+  const blk = document.getElementById('codeBlock');
+  const caps = {
+    v0: LANG==='en' ? 'Original 5-line starter: ignores robot displacement x completely.' : '原始 5 行起点程序：完全忽略机器人移动距离 x。',
+    '4b_r07': LANG==='en' ? 'Qwen3-4B parses right_of_end_m but NEVER uses it; adds tools.direct() fallback causing the Microwave/Stool trade-off.' : 'Qwen3-4B 读取了偏移量却从未在计算中使用；加入 direct() 兜底导致微波炉/凳子顾此失彼。',
+    '30b_r09': LANG==='en' ? 'Qwen3-30B-A3B (hash 0bc21e13e727) discovers a 2-call spatial projection formula combining locate(), point(), and right_of_end_m.' : 'Qwen3-30B-A3B（哈希 0bc21e13e727）在 2 次调用上限内自主写出结合 locate()、point() 与偏移量的空间公式。'
+  };
+  cap.textContent = caps[CUR_CODE];
+  const raw = CODES[CUR_CODE].replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  blk.innerHTML = raw.split('\n').map(line => {
+    if (line.includes('NEVER USED') || line.includes('Round 7 fallback')) return `<span class="hl-warn">${line}</span>`;
+    if (line.includes('USES robot') || line.includes('lateral =')) return `<span class="hl-add">${line}</span>`;
+    return line;
+  }).join('\n');
+}
+
+function setStarter(st) {
+  CUR_STARTER = st;
+  document.getElementById('stV0').classList.toggle('active', st === 'v0');
+  document.getElementById('stGeom').classList.toggle('active', st === 'floor_geometry');
+  renderMatrix();
+}
+
+function renderMatrix() {
+  const rows = MATRIX[CUR_STARTER];
+  const baseVal = CUR_STARTER === 'v0' ? 61 : 63;
+  const maxScale = 70;
+  const markerPct = (baseVal / maxScale) * 100;
+
+  document.getElementById('matrixBars').innerHTML = rows.map(r => `
+    <div style="margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+        <span>${r.model}</span>
+        <span style="color:${r.best ? '#0D9488' : '#475569'}">${r.ci}</span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${(r.a/maxScale)*100}%;background:#64748B;">A: ${r.a.toFixed(1)}</div>
+        <div class="v0-marker" style="left:${markerPct}%;" title="Starter=${baseVal}"></div>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${(r.b/maxScale)*100}%;background:${r.best ? '#0D9488' : '#663093'};">B: ${r.b.toFixed(1)}</div>
+        <div class="v0-marker" style="left:${markerPct}%;" title="Starter=${baseVal}"></div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('matrixTable').innerHTML = `
+    <thead><tr>
+      <th>${LANG==='en'?'Model':'模型'}</th>
+      <th class="r">Arm A</th>
+      <th class="r">Arm B</th>
+      <th class="c">${LANG==='en'?'Wins > Start':'胜过起点'}</th>
+      <th class="r">${LANG==='en'?'Overfit Gap':'过拟合缺口'}</th>
+      <th class="r">${LANG==='en'?'Cost / Win':'单次胜出成本'}</th>
+      <th class="r">${LANG==='en'?'Endpts/30':'换终点/30'}</th>
+    </tr></thead>
+    <tbody>${rows.map(r => `<tr class="${r.best?'hl':''}">
+      <td>${r.model}</td>
+      <td class="r">${r.a.toFixed(1)} ± ${r.aSd.toFixed(1)}</td>
+      <td class="r">${r.b.toFixed(1)} ± ${r.bSd.toFixed(1)}</td>
+      <td class="c">${r.wins}</td>
+      <td class="r">${r.gap}</td>
+      <td class="r">${r.cost}</td>
+      <td class="r">${r.endpt}</td>
+    </tr>`).join('')}</tbody>`;
+}
+
+function renderCeiling() {
+  document.getElementById('ceilingBars').innerHTML = CEILING.map(c => `
+    <div style="margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;">
+        <span>${c.name}</span><span>${c.score}/120 (${c.endpt} endpts)</span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${(c.score/72)*100}%;background:${c.color};">${c.score}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderStudies() {
+  const items = [
+    ['1', 'Photo selection', '第一次实验：原地选老照片', 'Fixed left/right views already scored 64.3% (36/56) vs. iterative 60.7% → motivated adding robot movement.', '原地不动时固定挑左右两张已达 64.3%，看不出迭代优势 → 决定让机器人真实走动起来。'],
+    ['2', 'Rule search', '第二次实验：走动路线规则搜索', 'Iterative search sped up budget 3 (+5.67 pp), converged at budget 12 (83.4 vs. 83.6); exposed a 0-call 88/120 opposite-side shortcut → motivated anti-shortcut 4-Q redesign.', '第 3 轮迭代领先 +5.67 pp、第 12 轮收敛；但挖出不调视觉模型拿 88/120 的路线捷径 → 改为同一物体两停靠点封死捷径。'],
+    ['3', 'Code editing (4B)', '第三次实验：Qwen3-4B 改写 Python 代码', 'All arms rose on dev yet lost to 5-line v0 (61) on 14 unseen rooms (A 59.6, B 59.4, C 58.8); B47 fixed Microwave while breaking Stool → motivated guide transfer.', '三组开发集涨分、隐藏新房全输给 v0（61）；B47 同一厨房救回微波炉、改坏凳子 → 尝试改为传递简短调试建议。'],
+    ['4', 'Guide pilot', '第四次实验：调试建议迁移先导', 'Short ≤35-word debugging advice helped in 1 of 3 pilot seeds (2→3/6 pairs), below 2-seed gate → motivated full scale & protocol study.', '3 个随机种子仅 1 个有效，信号不稳 → 展开多尺度模型、协议、起点与跨尺度迁移大对照。'],
+    ['5', 'Model & protocol matrix', '第五次实验：四尺度、五协议与 30B→4B 迁移', '1,740 isolated runs across 1.7B/4B/14B/30B + 16 new AI2-THOR rooms: only 30B beats fresh rewrites (+3.00 pp), 14B refines floor_geometry (5/10 wins), 30B calibration passes 0/20 guides.', '1,740 次隔离运行 + 16 间新采房间：只有 30B 显著赢过重写（+3.00 pp），14B 擅长几何起点精修，30B 校准门控 0/20 通过。'],
+  ];
+  document.getElementById('studyList').innerHTML = items.map(([n, enT, zhT, enD, zhD]) => `
+    <div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border);">
+      <div style="min-width:28px;height:28px;border-radius:50%;background:var(--purple);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:13px;">${n}</div>
+      <div>
+        <div style="font-weight:800;font-size:14px;">${LANG==='en'?enT:zhT}</div>
+        <div class="muted" style="margin-top:2px;">${LANG==='en'?enD:zhD}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+applyLang();
+</script>
+</body>
+</html>
