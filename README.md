@@ -161,7 +161,7 @@ python3 experiment5/src/analyze_exp5.py      # 复现实验五 4 模型尺度、
 
 ## 实验五详解：规模相变、协议改进与跨尺度迁移（广度 × 深度大扩展）
 
-为了彻底回答“实验三到底为什么失败——是 4B 太小、是反馈协议太短视，还是从零发现几何太难？”，我们在双 RTX 5090 上追加了 **145 组预注册密封实验（1,740 次隔离代码生成）**，覆盖四档同家族 `Qwen3` 模型（`1.7B / 4B / 14B / 30B-A3B-Instruct-2507-FP8`）、五种等预算协议（`A / B / C / C_agg / D`）、两种起始范式（`v0` vs. `floor_geometry`），并在 AI2-THOR 中新采了 **16 个完全不重叠的无捷径房间（`noshortcut_v2`，96 题 / 48 对）** 跑完 10-seed 跨尺度导师迁移。全部隐藏集均在原版双层 `chroot + libseccomp + uid 65534` 容器中一次性封存打分（[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)、[sealed_verifier.json](experiment5/sealed_verifier.json)）。
+为了彻底回答“实验三到底为什么失败——是 4B 太小、是反馈协议太短视，还是从零发现几何太难？”，以及回应 Poster 阶段 TA 提出的“不能只用千问一家，30B 规模应做跨家族横向对比”，我们在双 RTX 5090 上完成了 **190 组密封实验（2,280 次隔离代码生成，含实验三共计 2,460 次）**，覆盖四档 `Qwen3` 尺度（`1.7B / 4B / 14B / 30B-A3B-Instruct-2507-FP8`）、**3 个非 Qwen 同量级 FP8 稠密模型**（`Mistral-Small-24B-Instruct-2501-FP8`、`Gemma-3-27B-IT-FP8`、`GLM-4-32B-0414-FP8`）、五种等预算协议（`A / B / C / C_agg / D`）、两种起始范式（`v0` vs. `floor_geometry`），以及 AI2-THOR 新采 **16 间无捷径房间（`noshortcut_v2`，96 题 / 48 对）** 上的 10-seed 跨尺度导师迁移。全部隐藏集均在原版双层 `chroot + libseccomp + uid 65534` 容器中一次性封存打分（[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)、[sealed_verifier.json](experiment5/sealed_verifier.json)）。
 
 ### 1. 感知天花板标尺与 4B 失败归因（Exp 5.0）
 - **任务并不是纯噪声无解**：仅在开发集上给针孔几何 `floor_geometry` 拟合一个缩放系数 `1.8×`（修正 `Qwen2.5-VL-7B` 接地点 `point[1]` 系统性偏低导致的距离低估，总调用仍 ≤2 次），开发集从 68 涨至 **80/120**，隐藏集从 63 涨至 **67/120**（换终点全对 **19/30 对**；给定真实证据帧上限为 **69/120**，[exp5_0_ceiling_ruler.csv](experiment5/results/exp5_0_ceiling_ruler.csv)）。
@@ -185,6 +185,23 @@ python3 experiment5/src/analyze_exp5.py      # 复现实验五 4 模型尺度、
 - **范式内精修（`floor_geometry` 起点）**：从 `floor_geometry`（开发 68 / 隐藏 63）出发，`14B` 在 A/B 两组拿下 **5/10 次隐藏胜出**（A 组均值 `63.8 ± 0.84`，最高 `A101` 达 **65/120**、换终点 11/30，过拟合缺口 **-0.17 pp**），与从 `v0` 出发 0/25 胜形成鲜明反差。
 - **10-Seed 跨尺度「30B 导师 → 4B 学生」迁移**（[exp5_mentor_transfer.csv](experiment5/results/exp5_mentor_transfer.csv)）：在 8 房间 `pilot` 与新采 16 房间 `noshortcut_v2` 合计 80 组配对实验中，`30B` 导师写出了 **19/20 条高质量物理规则**（如检查横向位移符号与朝向一致），但冻结的 `4B` 学生在单步校准中 **0/20** 能将其成功落地为净胜代码，4 组 10-seed 实验在留出集均为 0/10 净胜，清晰揭示了**“强导师理解 → 弱学生执行”的断层**。
 
+### 4. ~30B 级跨家族横向对照（Exp 5.5：Qwen3 vs. GLM-4 vs. Mistral vs. Gemma-3，同 FP8、`v0` 起点）
+
+回应 Poster 评审建议，我们在完全相同的协议（`v0` 起点、`A / B / D` 三组、5 匹配种子 × 12 轮、同一双层密封容器打分）下补跑了 **3 个非 Qwen 家族的 24B–32B FP8 稠密模型**（新增 540 次隔离提案）：
+
+| 跨家族 FP8 模型（`v0` 隐藏 = 61） | 家族 / 架构 | A（重写） | B（纯迭代） | D（房间门控） | 最优组 vs. A（95% 区间） | 胜过 `v0` / 单次胜出成本 | 最优组换终点全对 / 30 | 使用位移 `x` (A/B/D) |
+| --- | --- | ---: | ---: | ---: | :---: | :---: | ---: | :---: |
+| **`Qwen3-30B-A3B-FP8`** | Aliyun / 30B MoE | 57.8 ± 1.30 | **61.4 ± 2.61** | 59.4 ± 0.89 | **B−A: +3.00 pp `[+1.50, +4.44]`** | **4/5**（15 次 / 32.9k tok） | **5.4** *(最高 21)* | 34 / 28 / 36 |
+| **`GLM-4-32B-0414-FP8`** | 智谱 / 32B Dense | 58.4 ± 1.82 | 59.0 ± 0.71 | **61.4 ± 3.85** | **D−A: +2.50 pp `[+1.43, +3.55]`** | 1/5（60 次 / 133.2k tok） | 0.2 *(D101 达 68/120)* | 9 / 21 / 29 |
+| **`Mistral-Small-24B-FP8`** | Mistral / 24B Dense | 59.6 ± 1.82 | 60.6 ± 1.14 | **61.0 ± 3.00** | D−A: +1.17 pp `[-0.77, +3.09]` | 1/5（60 次 / 162.7k tok） | 0.0 *(D101 达 66/120)* | 5 / 8 / 26 |
+| **`Gemma-3-27B-IT-FP8`** | Google / 27B Dense | 60.0 ± 1.00 | **60.2 ± 0.45** | 59.8 ± 0.84 | B−A: +0.17 pp `[-0.60, +0.86]` | 0/15（∞） | 0.0 | 1 / 4 / 4 |
+
+- **四个核心发现**：
+  1. **迭代收益不局限于 Qwen 一家，但最优协议因家族而异**：`Qwen3-30B-A3B` 在无门控 **Arm B** 最强（`+3.00 pp`，Arm D 反而掉到 59.4）；而 **GLM-4-32B** 与 **Mistral-Small-24B** 在 **Arm D（房间门控）** 下才显著拉升（`GLM-4` 的 **D−A = +2.50 pp `[+1.43, +3.55]`**、**D−B = +2.00 pp `[+0.74, +3.44]`**，`Mistral` 将过拟合缺口从 `+6.17 pp` 压到 `+4.00 pp`）；`Gemma-3-27B` 虽然代码合法率最高（78–83%），但几乎从不调用位移 `right_of_end_m`（仅 1–4/60 次），三组均停在 ~60/120、0/15 胜过 `v0`。
+  2. **“基线至关重要”跨四个家族普遍成立**：四个家族在 24B–32B FP8 上的最高均值全部封顶在 **61.4/120**（仅比原始 5 行 `v0` 高 **+0.33 pp**）。
+  3. **稳定性与单次胜出成本差异悬殊**：只有 `Qwen3-30B-A3B` B 组稳定过线（**4/5** 次胜过 `v0`，单次胜出成本仅 15 次调用 / 32.9k tok），而 `GLM-4-32B` D 组与 `Mistral-24B` D 组均由单一种子拉高均值（`1/5` 胜，单次成本高出 4 倍）。
+  4. **单一种子高分的代码拆解再次证明「成对换终点」指标不可替代**：`GLM-4-32B D101`（`68/120`）与 `Mistral-24B D101`（`66/120`）源码审查显示，二者均靠画面左右启发式（`point[0] < 0.5` / `horizontal_fraction > other_horizontal_fraction`）刷出高总分，**换终点全对均为 `0/30`**；跨四大家族，仍只有 `Qwen3-30B-A3B` B 组（`5.4/30`，最高 `21/30`）自发写出了真正融合机器人位移的跨停靠点几何规则。
+
 ---
 
 ## 仓库目录与 Track A5 复现索引
@@ -193,6 +210,6 @@ python3 experiment5/src/analyze_exp5.py      # 复现实验五 4 模型尺度、
 - **实验二档案**：[扩容协议](experiment2/protocol.md) · [25 种决策规则](experiment2/src/route_rsi_methods.py) · [房间划分](experiment2/rooms.json) · [检查点哈希锁](experiment2/checkpoint_lock.json) · [120 轮搜索记录](experiment2/search) · [隐藏集密封结果](experiment2/test) · [离线校验脚本](experiment2/audit.py)
 - **实验三档案**：[全部 180 次尝试](experiment3/formal/runs) · [锁定检查点](experiment3/formal/candidate_lock.json) · [逐程序隐藏集结果](experiment3/formal/hidden_results) · [冻结输入与拆分](experiment3/dataset)
 - **实验四档案**：[先导房间划分](experiment4/dataset/pilot/split.json) · [v2 运行记录](experiment4/runs_v2) · [密封先导成绩](experiment4/pilot_results_v2) · [算力开销](experiment4/budget.csv)
-- **实验五档案**：[预注册哈希](experiment5/prerun_lock.json) · [全部 1,740 次尝试](experiment5/runs) · [锁定检查点](experiment5/candidate_lock.json) · [双层密封容器凭据](experiment5/sealed_verifier.json) · [隐藏集打分](experiment5/hidden_results) · [AI2-THOR 16 新房数据集](experiment5/dataset/noshortcut_v2) · [10-seed 导师迁移记录](experiment5/mentor_runs) · [双 RTX 5090 复跑手册](experiment5/RUNBOOK_2x5090.md)
+- **实验五档案**：[预注册哈希](experiment5/prerun_lock.json) · [全部 2,280 次尝试](experiment5/runs) · [锁定检查点](experiment5/candidate_lock.json) · [双层密封容器凭据](experiment5/sealed_verifier.json) · [隐藏集打分](experiment5/hidden_results) · [AI2-THOR 16 新房数据集](experiment5/dataset/noshortcut_v2) · [10-seed 导师迁移记录](experiment5/mentor_runs) · [双 RTX 5090 复跑手册](experiment5/RUNBOOK_2x5090.md)
 - **环境与权重哈希**：[推理环境](pilot/policyenv.freeze) · [仿真环境](pilot/simenv.freeze) · [数据集哈希](experiment3/formal/dataset_lock.json) · [视觉权重哈希](protocol/model.sha256) · [完整预运行清单](experiment3/formal/prerun_lock.json)（发布版已将机器本地权重路径统一替换为可移植模型名称）。
 - **Track A5 核查清单对应入口**：单次密封隔离评测（[isolated_reacquisition.sh](experiment1/src/isolated_reacquisition.sh)、[expanded_isolate.sh](experiment2/src/expanded_isolate.sh)、[score_sealed.py](experiment3/src/score_sealed.py)、[isolation.py](experiment3/src/isolation.py)、[execute.py](experiment3/src/execute.py)、[seal_exp5_container.py](experiment5/src/seal_exp5_container.py)）；同预算对照与耗时单列（[experiment1/results/budget.csv](experiment1/results/budget.csv)、[experiment2/results/proposal_budget.csv](experiment2/results/proposal_budget.csv)、[experiment3/results/cost.csv](experiment3/results/cost.csv)、[exp5_cost_and_compliance.csv](experiment5/results/exp5_cost_and_compliance.csv)）；过拟合缺口与跨种子方差（[main.csv](experiment3/results/main.csv)、[exp5_main_matrix.csv](experiment5/results/exp5_main_matrix.csv)）；一键离线复现与实时轨迹回放（[experiment1/audit.py](experiment1/audit.py)、[experiment2/audit.py](experiment2/audit.py)、[analyze_results.py](experiment3/src/analyze_results.py)、[replay_trace.py](experiment3/src/replay_trace.py)、[experiment4/audit.py](experiment4/audit.py)、[analyze_exp5.py](experiment5/src/analyze_exp5.py)）。
