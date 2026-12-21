@@ -1,4 +1,25 @@
-# AI 能学会自己修好机器人的“视觉记忆”吗？
+# When Does Code Self-Improvement Actually Work? (CSC5051 Track A5: RSI-Exam)
+
+> **CUHK-Shenzhen `CSC5051: Natural Language Processing` (Fall 2026) — Final Project (Track A5: RSI-Exam)**  
+> **Team**: Canyang Liang (`226040511`), Mingyu Gao (`226040601`), Yiyang Wei (`226020358`)  
+> **Live Video & Interactive Demo**: [https://cyanlcy.github.io/a5-navigation-memory/](https://cyanlcy.github.io/a5-navigation-memory/)
+
+### English Executive Summary
+
+- **Research Question**: Under completely frozen vision and language weights in AI2-THOR (12 development rooms / 120 tasks; 14 unseen hidden rooms / 120 tasks scored once inside a network-disabled `chroot + libseccomp` container), when does iterative Python controller editing genuinely transfer to unseen rooms rather than overfitting seen layouts?
+- **Headline Results (2,460 Sealed Proposals + 80 Paired Transfer Trials)**:
+  - **Scale Phase Transition (Qwen3 `1.7B → 30B-A3B-FP8`, starter `v0 = 61/120`)**: Score-only iteration (Arm B) beats equal-budget independent rewriting (Arm A) only at **30B** (**61.4 vs. 57.8 / 120**, **+3.00 pp**, 14-room cluster-bootstrap 95% CI `[+1.50, +4.44]`; **4/5** seeds beat `v0`; 4× lower cost per win than 4B). On Seed 47, 30B Arm B synthesizes a displacement-aware formula solving **21/30** paired-endpoint tasks (mean `5.4/30`), whereas 4B regresses to `59/120` (`0/30` pairs).
+  - **Four-Family ~30B Horizontal Comparison (Study 5.5, all FP8, Arms A/B/D)**: Optimal feedback protocols interact strongly with model family—**GLM-4-32B-FP8** jumps to **61.4/120** under room-holdout gating Arm D (**+2.50 pp** over Arm A, 95% CI `[+1.43, +3.55]`; peak seed `D101 = 68/120`), **Mistral-Small-24B-FP8** rises monotonically (`59.6 → 60.6 → 61.0`, peak `D101 = 66/120`), and **Gemma-3-27B-FP8** stays flat (`60.0 / 60.2 / 59.8`, `0/15` wins). Yet **no family's mean exceeds `v0` (61) by more than +0.33 pp**, and high single-seed scores (`68/120`, `66/120`) still solve **0/30** endpoint pairs via image-side heuristics.
+  - **Failure Trace & Transfer Bottleneck**: Replaying `4B B47` in hidden `FloorPlan22` proves Round 7 fixes Microwave while breaking Stool in the same room (2×2 reversion restores `61/120`). Across 80 paired `30B → 4B` guide-transfer trials on 16 new rooms, `19/20` mentor guides pass format checks yet `0/20` pass the mentor's calibration gate (`0/40` net student wins).
+- **One-Command Offline Reproduction (Zero GPU, Pure Python 3.9+ stdlib, <5 s)**:
+  ```sh
+  python3 experiment5/src/analyze_exp5.py           # Reproduce full multi-scale, protocol, & 4-family ~30B tables
+  python3 experiment3/src/replay_trace.py --run B47 # Replay FloorPlan22 failure trace in isolated sandbox
+  ```
+
+---
+
+## 中文详细说明：AI 能学会自己修好机器人的“视觉记忆”吗？
 
 > **香港中文大学（深圳）`CSC5051: Natural Language Processing` 期末项目（Track A5: 密封评测下的自我改进 / RSI-Exam）**
 
