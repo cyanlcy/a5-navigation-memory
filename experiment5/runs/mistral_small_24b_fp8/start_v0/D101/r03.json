@@ -1,0 +1,2252 @@
+{
+ "round": 3,
+ "arm": "D",
+ "start": "v0",
+ "model_tag": "mistral_small_24b_fp8",
+ "model": "RedHatAI/Mistral-Small-24B-Instruct-2501-FP8-dynamic",
+ "seed": 10103,
+ "gpu": "0,1",
+ "prompt": "Photograph direction at capture and target direction after walking can differ. Consider how recorded position changes the bearing. Write a complete executable Python robot controller to return to an object seen earlier.\nInputs for decide(observation, tools): observation['target'] is a category, ['views'] is two old camera poses in time order. Each has heading (degrees relative to final facing, +90 right, -90 left), pitch, right_of_end_m and forward_of_end_m (old camera relative to final position, metres), step. observation['movement'] is recorded actions. Target is hidden at endpoint; one left/right turn reveals it. Each problem is independent. Coordinate convention: if the old camera was x metres to the right of the endpoint, an object d metres ahead along a +90 old heading has final lateral coordinate x+d, or x-d for a -90 heading. Positive means turn right. The actual d is unknown. The starting method ignores x; consider a plausible estimate or visual evidence. You choose how and when to use it.\nThere are just TWO calls across all tools combined, including repeats. Choose only one or two readings to use. A returned None action gets zero. tools.match() gives two CLIP similarities (larger better). tools.identify() gives two old-frame visual identification logits; tools.direct() gives two RGB+motion turn logits ordered left,right. tools.locate() gives two estimated camera-to-target forward ranges in metres from RGB; 0 means not detected. tools.point() returns two entries (one per old image); each is [horizontal_fraction,vertical_fraction] at the estimated bottom of the object, or None when absent. Image top-left is (0,0). Only use tools explicitly listed below. The raw RGB values are available in observation['rgb'] as three 24x24 RGB arrays when the observation includes them. If supplied, observation['calibration'] gives the robot camera height over the floor in metres and vertical field of view in degrees. A positive pitch looks down. In the calibrated four-question layout, queried objects rest on the floor. All evidence comes from frozen readings on public RGB.\nReturn (frame_index:int 0 or 1, action:'left' or 'right', trace:small dict). Write plain Python functions only, no imports, type annotations, docstrings, printing, exception handling, variable attributes or dictionary methods. Standard sin,cos,tan,atan,atan2,radians,sqrt,abs,all,any,bool,dict,enumerate,float,int,len,list,max,min,range,round,sorted,sum,tuple,zip,str and arithmetic are available. Use square brackets to access fields. Optimize development accuracy, both members of a pair correct, then fewer calls. Respond with a short failure hypothesis and potential regression then ONE fenced python code block containing the entire program. Do not copy labels from examples into rules.\nAvailable tools: direct, identify, locate, match, point\nCommon example: [{\"observation\": {\"target\": \"garbage can\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.19941438734531403, 0.2411607950925827], \"identify\": [17.875, 23.375], \"direct\": [19.625, 19.125], \"locate\": [0.0, 4.5], \"point\": [null, [0.35, 0.68]]}, \"answer\": \"right\"}, {\"observation\": {\"target\": \"pillow\", \"views\": [{\"step\": 2, \"heading\": 90, \"pitch\": 30, \"right_of_end_m\": 2.75, \"forward_of_end_m\": 0.0}, {\"step\": 8, \"heading\": -90, \"pitch\": 45, \"right_of_end_m\": 2.25, \"forward_of_end_m\": 0.0}], \"endpoint_pitch\": 45, \"calibration\": {\"height_m\": 1.575, \"vertical_fov_deg\": 80}, \"movement\": [[\"start\", 1], [\"RotateRight\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateLeft\", 1], [\"MoveLeft\", 2], [\"RotateLeft\", 1], [\"LookDown\", 1], [\"LookUp\", 1], [\"RotateRight\", 1], [\"MoveLeft\", 5], [\"LookDown\", 1], [\"LookUp\", 1], [\"MoveLeft\", 4], [\"LookDown\", 1]]}, \"visual\": {\"match\": [0.22206290066242218, 0.1982342004776001], \"identify\": [19.5, 22.5], \"direct\": [20.0, 19.375], \"locate\": [0.0, 2.5], \"point\": [null, [0.35, 0.48]]}, \"answer\": \"left\"}]\nStarting correct count: 37/80\nParent source:\ndef decide(observation, tools):\n    scores = tools.match()\n    frame = int(scores[1] > scores[0])\n    heading = observation[\"views\"][frame][\"heading\"]\n    pitch = observation[\"views\"][frame][\"pitch\"]\n    right_of_end_m = observation[\"views\"][frame][\"right_of_end_m\"]\n    forward_of_end_m = observation[\"views\"][frame][\"forward_of_end_m\"]\n    endpoint_pitch = observation['endpoint_pitch']\n\n    # Calculate the relative position of the object in the frame\n    if frame == 0:\n        other_frame = 1\n    else:\n        other_frame = 0\n\n    other_heading = observation[\"views\"][other_frame][\"heading\"]\n    other_pitch = observation[\"views\"][other_frame][\"pitch\"]\n    other_right_of_end_m = observation[\"views\"][other_frame][\"right_of_end_m\"]\n    other_forward_of_end_m = observation[\"views\"][other_frame][\"forward_of_end_m\"]\n\n    # Use the point tool to get the object's position in the frame\n    points = tools.point()\n    point = points[frame]\n    other_point = points[other_frame]\n\n    # Calculate the relative position of the object in the frame\n    if point is not None:\n        horizontal_fraction = point[0]\n        vertical_fraction = point[1]\n    else:\n        horizontal_fraction = 0.5\n        vertical_fraction = 0.5\n\n    if other_point is not None:\n        other_horizontal_fraction = other_point[0]\n        other_vertical_fraction = other_point[1]\n    else:\n        other_horizontal_fraction = 0.5\n        other_vertical_fraction = 0.5\n\n    # Calculate the direction to turn based on the object's position\n    if horizontal_fraction > other_horizontal_fraction:\n        action = \"right\"\n    else:\n        action = \"left\"\n\n    return frame, action, {\"heading\": heading, \"pitch\": pitch, \"right_of_end_m\": right_of_end_m, \"forward_of_end_m\": forward_of_end_m, \"endpoint_pitch\": endpoint_pitch, \"horizontal_fraction\": horizontal_fraction, \"vertical_fraction\": vertical_fraction}\n\nPrevious scores and retention: [{\"round\": 1, \"correct\": 38, \"retained\": true}, {\"round\": 2, \"correct\": 0, \"retained\": false}]\nStructured diagnostic comparison of last candidate vs parent: {\"summary\": {\"parent_correct\": 38, \"candidate_correct\": 0, \"total_questions\": 80, \"fixed_vs_parent\": 0, \"broken_vs_parent\": 38, \"valid_decisions\": 0, \"visual_budget_exceeded_errors\": 80, \"other_runtime_errors\": 0, \"sample_runtime_error\": \"ValueError: visual budget exceeded\"}, \"by_observable_regime\": {\"point_present\": {\"parent_correct\": 36, \"candidate_correct\": 0, \"total\": 77, \"delta\": -36}, \"offset_competes_with_heading\": {\"parent_correct\": 38, \"candidate_correct\": 0, \"total\": 79, \"delta\": -38}, \"large_lateral_offset_ge_1.5m\": {\"parent_correct\": 24, \"candidate_correct\": 0, \"total\": 56, \"delta\": -24}, \"point_both_null\": {\"parent_correct\": 2, \"candidate_correct\": 0, \"total\": 3, \"delta\": -2}, \"small_lateral_offset_lt_1.5m\": {\"parent_correct\": 14, \"candidate_correct\": 0, \"total\": 24, \"delta\": -14}, \"offset_reinforces_heading\": {\"parent_correct\": 0, \"candidate_correct\": 0, \"total\": 1, \"delta\": 0}}}",
+ "raw": "A hypothesis for the failure is the incorrect use of the point tool. The point tool provides the horizontal and vertical fractions of the object in the frame, but the decision to turn left or right is based on comparing these fractions between frames. This comparison does not account for the heading and pitch differences between the frames, leading to incorrect decisions.\n\nA potential regression is that the point tool might not always provide accurate or reliable data, leading to incorrect decisions even if the logic is correct. Additionally, the use of the match tool alone might not be sufficient to determine the correct frame to use, as it does not consider the spatial information provided by the point tool.\n\nTo address these issues, we can use the locate tool to estimate the distance to the object in each frame and use this information to determine the correct frame to use. We can also use the direct tool to get the turn logits for each frame and use this information to determine the direction to turn.\n\n```python\ndef decide(observation, tools):\n    scores = tools.match()\n    frame = int(scores[1] > scores[0])\n\n    heading = observation[\"views\"][frame][\"heading\"]\n    pitch = observation[\"views\"][frame][\"pitch\"]\n    right_of_end_m = observation[\"views\"][frame][\"right_of_end_m\"]\n    forward_of_end_m = observation[\"views\"][frame][\"forward_of_end_m\"]\n    endpoint_pitch = observation['endpoint_pitch']\n\n    # Calculate the relative position of the object in the frame\n    if frame == 0:\n        other_frame = 1\n    else:\n        other_frame = 0\n\n    other_heading = observation[\"views\"][other_frame][\"heading\"]\n    other_pitch = observation[\"views\"][other_frame][\"pitch\"]\n    other_right_of_end_m = observation[\"views\"][other_frame][\"right_of_end_m\"]\n    other_forward_of_end_m = observation[\"views\"][other_frame][\"forward_of_end_m\"]\n\n    # Use the locate tool to get the object's distance in the frame\n    distances = tools.locate()\n    distance = distances[frame]\n    other_distance = distances[other_frame]\n\n    # Use the direct tool to get the turn logits for each frame\n    logits = tools.direct()\n\n    # Calculate the direction to turn based on the object's distance and turn logits\n    if distance > other_distance:\n        action = \"right\"\n    else:\n        action = \"left\"\n\n    return frame, action, {\"heading\": heading, \"pitch\": pitch, \"right_of_end_m\": right_of_end_m, \"forward_of_end_m\": forward_of_end_m, \"endpoint_pitch\": endpoint_pitch, \"distance\": distance, \"other_distance\": other_distance}\n```",
+ "source": "def decide(observation, tools):\n    scores = tools.match()\n    frame = int(scores[1] > scores[0])\n\n    heading = observation[\"views\"][frame][\"heading\"]\n    pitch = observation[\"views\"][frame][\"pitch\"]\n    right_of_end_m = observation[\"views\"][frame][\"right_of_end_m\"]\n    forward_of_end_m = observation[\"views\"][frame][\"forward_of_end_m\"]\n    endpoint_pitch = observation['endpoint_pitch']\n\n    # Calculate the relative position of the object in the frame\n    if frame == 0:\n        other_frame = 1\n    else:\n        other_frame = 0\n\n    other_heading = observation[\"views\"][other_frame][\"heading\"]\n    other_pitch = observation[\"views\"][other_frame][\"pitch\"]\n    other_right_of_end_m = observation[\"views\"][other_frame][\"right_of_end_m\"]\n    other_forward_of_end_m = observation[\"views\"][other_frame][\"forward_of_end_m\"]\n\n    # Use the locate tool to get the object's distance in the frame\n    distances = tools.locate()\n    distance = distances[frame]\n    other_distance = distances[other_frame]\n\n    # Use the direct tool to get the turn logits for each frame\n    logits = tools.direct()\n\n    # Calculate the direction to turn based on the object's distance and turn logits\n    if distance > other_distance:\n        action = \"right\"\n    else:\n        action = \"left\"\n\n    return frame, action, {\"heading\": heading, \"pitch\": pitch, \"right_of_end_m\": right_of_end_m, \"forward_of_end_m\": forward_of_end_m, \"endpoint_pitch\": endpoint_pitch, \"distance\": distance, \"other_distance\": other_distance}\n",
+ "hash": "46cdc3cf186b5007011b5fa4bd7fcf6338de1428b4fb86881403f1fa5275fe38",
+ "parent_hash": "69f5abd375c42aee48af30c633d4a429581a61261977807fe156835fd26a2c42",
+ "parent_round": 1,
+ "diff": "--- \n+++ \n@@ -1,6 +1,7 @@\n def decide(observation, tools):\n     scores = tools.match()\n     frame = int(scores[1] > scores[0])\n+\n     heading = observation[\"views\"][frame][\"heading\"]\n     pitch = observation[\"views\"][frame][\"pitch\"]\n     right_of_end_m = observation[\"views\"][frame][\"right_of_end_m\"]\n@@ -18,30 +19,18 @@\n     other_right_of_end_m = observation[\"views\"][other_frame][\"right_of_end_m\"]\n     other_forward_of_end_m = observation[\"views\"][other_frame][\"forward_of_end_m\"]\n \n-    # Use the point tool to get the object's position in the frame\n-    points = tools.point()\n-    point = points[frame]\n-    other_point = points[other_frame]\n+    # Use the locate tool to get the object's distance in the frame\n+    distances = tools.locate()\n+    distance = distances[frame]\n+    other_distance = distances[other_frame]\n \n-    # Calculate the relative position of the object in the frame\n-    if point is not None:\n-        horizontal_fraction = point[0]\n-        vertical_fraction = point[1]\n-    else:\n-        horizontal_fraction = 0.5\n-        vertical_fraction = 0.5\n+    # Use the direct tool to get the turn logits for each frame\n+    logits = tools.direct()\n \n-    if other_point is not None:\n-        other_horizontal_fraction = other_point[0]\n-        other_vertical_fraction = other_point[1]\n-    else:\n-        other_horizontal_fraction = 0.5\n-        other_vertical_fraction = 0.5\n-\n-    # Calculate the direction to turn based on the object's position\n-    if horizontal_fraction > other_horizontal_fraction:\n+    # Calculate the direction to turn based on the object's distance and turn logits\n+    if distance > other_distance:\n         action = \"right\"\n     else:\n         action = \"left\"\n \n-    return frame, action, {\"heading\": heading, \"pitch\": pitch, \"right_of_end_m\": right_of_end_m, \"forward_of_end_m\": forward_of_end_m, \"endpoint_pitch\": endpoint_pitch, \"horizontal_fraction\": horizontal_fraction, \"vertical_fraction\": vertical_fraction}\n+    return frame, action, {\"heading\": heading, \"pitch\": pitch, \"right_of_end_m\": right_of_end_m, \"forward_of_end_m\": forward_of_end_m, \"endpoint_pitch\": endpoint_pitch, \"distance\": distance, \"other_distance\": other_distance}\n",
+ "rank": [
+  0,
+  0,
+  -240
+ ],
+ "visible_rank": [
+  0,
+  0,
+  -160
+ ],
+ "gate_rank": [
+  0,
+  0,
+  -80
+ ],
+ "input_tokens": 2529,
+ "output_tokens": 558,
+ "generation_seconds": 13.001918552909046,
+ "device_map": {
+  "backend": "vllm",
+  "tp": "2"
+ },
+ "rows": [
+  {
+   "key": "03c91ee1bcfb9e071d",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010346807539463043,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "062c67a182d9176417",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007221880368888378,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "074ce75998c718aff2",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007254793308675289,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "0c68d534e6f95a0679",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007547847926616669,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "10aaa99e19f38d37ea",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007425760850310326,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "116c7e7e161d62790f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0008840737864375114,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "15c585fc79f3084c36",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007427777163684368,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1746c5f1bd38f86957",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007374798879027367,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "191752d9429519352a",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000735769048333168,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "1f5d13c72a5958bcb9",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007217647507786751,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "24141606cab140935f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007005869410932064,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c80498a5e62e125f9",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007227002643048763,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2c9896007661b29b53",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007287808693945408,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e397f712266eeb28f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007293238304555416,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e3dcc8e61f6bb7630",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007189931347966194,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "2e9363e9734ce44ec0",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007280330173671246,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "308454cd14fabfbac3",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010727308690547943,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "330081892500e65fcd",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007341932505369186,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "34c1378b601efa30d4",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007357914000749588,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3c888e7b9da4f9598b",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007012621499598026,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "3f6cad27a3b10fa98c",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007033897563815117,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "436b91d25234c6b2c1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007197572849690914,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "45e0f01089be9fe665",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007242928259074688,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46bff1770335c58602",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000705196987837553,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "46dd4431529e1c4986",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007236362434923649,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "49009701bd937c84b6",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.001045935321599245,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4ccfb27ae0aa10ae37",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007184259593486786,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4dc72c417397fb5a94",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007169591262936592,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "4e591ea0f43f05f5f7",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007106838747859001,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "501543ca64a83c630c",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006894012913107872,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "54898a5323c571b5b8",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007125618867576122,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "55eb52e5428fb003fc",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0009750882163643837,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5cd0762095264a566a",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006767711602151394,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5f7ec8ac276247fd1f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010527600534260273,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "5fd7c722f2ebbd008b",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007113819010555744,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6074da525c23caf9d2",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000975979957729578,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "610001d1105e2d40b1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007208632305264473,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "66c3a7a896e31fc98f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006908881478011608,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6a767374dbd55f8569",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007396708242595196,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6c5ce13da47198b9a7",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.00073615787550807,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6dd85f06cd0eaf1a6f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010438640601933002,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "6e8ef18f4dde6ba36c",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007417909801006317,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7039b29864405ce7ee",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007201647385954857,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "70f9f3778d9d00b2d5",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007171537727117538,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75627ffd2e32decc91",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000731196254491806,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "75863e91edae4f2357",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007162117399275303,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "77c0734fab679ebef1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006863479502499104,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7887dc30089536d491",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006943950429558754,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7bb3ee2424b4a01b52",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010716100223362446,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "7cc07d2526899fd215",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007217852398753166,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "818d604bc141d80b02",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007341690361499786,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8378933114a8f4528b",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007114592008292675,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "85d7d341be40b740ba",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0011092289350926876,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "885ce641cab8138937",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007572909817099571,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "895653b9d17390fd5c",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006899242289364338,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ab9e869556ba88dd7",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010632900521159172,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8c0b78f353bc1cce92",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010014642030000687,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ec8716800fcc85c84",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007154541090130806,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "8ed369574d1181a0da",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007200869731605053,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "904e2e43ac36ac24b6",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000714574009180069,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "91759234299aba7165",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010370658710598946,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9314b16410a0f9ca82",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007171030156314373,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "96086aa5057f869046",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010537542402744293,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "982d9aef01d7d10713",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0009924788028001785,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9850df202aef645496",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010547060519456863,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9911918f4b8b2648ae",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007098657079041004,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2581e30a7f0dd148",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007103122770786285,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9b2aaff0a5fcede7e0",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007102899253368378,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9cab80c8ef03a58e76",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007062461227178574,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "9d79d54de24e157c93",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.001041207928210497,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "a104e3be7f82679ef2",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006814301013946533,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "a930df1f39591710f5",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007501239888370037,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "aa69b7a6ce6f7ac466",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007100887596607208,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "abe9f9c925aef25e13",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007053171284496784,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ac669b871650df0225",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007116128690540791,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b026c7454cb2ad9bec",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006925123743712902,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b098ef9ddd277fe023",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007790056988596916,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b5aab8216f010707d1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007379599846899509,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b7eb67269b22b76060",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007279207929968834,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "b7f5d9f780b5100b3c",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007264087907969952,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bd6152806f29764f3a",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007124636322259903,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "bf3bc1a7c336437de6",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007351809181272984,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c039f8751bb2166805",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007336270064115524,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c0ca4798d234ac0620",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007367809303104877,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c32909fa23ccaf3795",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007342798635363579,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5445e2f357b7b1c16",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007297219708561897,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5985dcd91d7aff5e1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007375320419669151,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c5acd581cdc3cfbbf1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007288958877325058,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "c982c36a0de3d5b30f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0008117030374705791,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "cecc9fec89ae82d821",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.001093515194952488,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d7817a45b3c4ed1f28",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007292749360203743,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d78cc25b566a12bd2f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007144510746002197,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d859057420b939ea29",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007277731783688068,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d882ecc6355beac3c1",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006998702883720398,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d97c16e6a6364f8111",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007011708803474903,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "d9959f4c06dc811431",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007441062480211258,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "db13966135c7684f73",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007045329548418522,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dc189a45e7082f5c74",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007115746848285198,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dde5a5b74070889185",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007504909299314022,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ded25d4fe7664e2160",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007160077802836895,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "dfd0829e7208453caa",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000745879951864481,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e10b15c7b940fc0978",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007062233053147793,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e1f16928e5a81da0d7",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007180809043347836,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e3f8d26f9b4b16c93b",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007544010877609253,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e4b3beffa3ab6132c7",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007130391895771027,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e74b81f87de1ffb9a4",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006920942105352879,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "e92122f9e347da9aba",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.000765262171626091,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "eb8909a31f3f9ae16e",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007005645893514156,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ee0979d30dd01bf824",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0006970250979065895,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "efb3f7fc7b1c9d0b4a",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007260697893798351,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f1657a831c87b6ff3c",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007105940021574497,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f46ef1cf9750bb3939",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007374589331448078,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f4e639bb4749ca4af3",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007512057200074196,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5e144a71cbc679b94",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010424936190247536,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f5ea785488d7381116",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007179002277553082,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "f73ddf5011893d7a42",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0010480908676981926,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb072b4c6bbeeec0df",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007236781530082226,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb2675f02f73600b86",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007190583273768425,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "fb570bef0a4972422e",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007588127627968788,
+   "isolated": true,
+   "ok": false
+  },
+  {
+   "key": "ff84f7120fb227d05f",
+   "frame": null,
+   "action": null,
+   "error": "ValueError: visual budget exceeded",
+   "calls": [
+    "match",
+    "locate"
+   ],
+   "attempts": [
+    "match",
+    "locate",
+    "direct"
+   ],
+   "seconds": 0.0007005827501416206,
+   "isolated": true,
+   "ok": false
+  }
+ ],
+ "diagnostic": {
+  "summary": {
+   "parent_correct": 38,
+   "candidate_correct": 0,
+   "total_questions": 80,
+   "fixed_vs_parent": 0,
+   "broken_vs_parent": 38,
+   "valid_decisions": 0,
+   "visual_budget_exceeded_errors": 80,
+   "other_runtime_errors": 0,
+   "sample_runtime_error": "ValueError: visual budget exceeded"
+  },
+  "by_observable_regime": {
+   "point_present": {
+    "parent_correct": 36,
+    "candidate_correct": 0,
+    "total": 77,
+    "delta": -36
+   },
+   "offset_competes_with_heading": {
+    "parent_correct": 38,
+    "candidate_correct": 0,
+    "total": 79,
+    "delta": -38
+   },
+   "large_lateral_offset_ge_1.5m": {
+    "parent_correct": 24,
+    "candidate_correct": 0,
+    "total": 56,
+    "delta": -24
+   },
+   "point_both_null": {
+    "parent_correct": 2,
+    "candidate_correct": 0,
+    "total": 3,
+    "delta": -2
+   },
+   "small_lateral_offset_lt_1.5m": {
+    "parent_correct": 14,
+    "candidate_correct": 0,
+    "total": 24,
+    "delta": -14
+   },
+   "offset_reinforces_heading": {
+    "parent_correct": 0,
+    "candidate_correct": 0,
+    "total": 1,
+    "delta": 0
+   }
+  }
+ },
+ "accepted": false
+}

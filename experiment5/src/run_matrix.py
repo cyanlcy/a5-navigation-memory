@@ -256,13 +256,18 @@ def load_generator(args):
         from vllm import LLM
 
         tok = AutoTokenizer.from_pretrained(args.model, local_files_only=args.local_only)
-        llm = LLM(
+        llm_kw = dict(
             model=args.model,
             tensor_parallel_size=args.tp,
             gpu_memory_utilization=args.gpu_mem_util,
-            max_model_len=8192,
+            max_model_len=args.max_model_len,
+            max_num_seqs=4,
+            enforce_eager=args.enforce_eager,
             trust_remote_code=True,
         )
+        if args.disable_mm:
+            llm_kw["limit_mm_per_prompt"] = {"image": 0}
+        llm = LLM(**llm_kw)
         return llm, tok
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -508,6 +513,9 @@ def main():
     ap.add_argument("--backend", choices=("hf", "vllm"), default="hf", help="Inference backend ('vllm' recommended for FP8 MoE).")
     ap.add_argument("--tp", type=int, default=2, help="Tensor parallel size for vllm backend.")
     ap.add_argument("--gpu-mem-util", type=float, default=0.65, help="GPU memory utilization fraction for vllm backend.")
+    ap.add_argument("--max-model-len", type=int, default=8192)
+    ap.add_argument("--enforce-eager", action="store_true")
+    ap.add_argument("--disable-mm", action="store_true")
     ap.add_argument("--max-memory", default="", help="Optional HF max_memory map, e.g. '0=19GiB,1=29GiB,cpu=64GiB'.")
     ap.add_argument("--auto-dtype", action="store_true", help="Use dtype='auto' (required for FP8/quantized checkpoints).")
     ap.add_argument("--local-only", action="store_true", help="Pass local_files_only=True to HuggingFace.")
